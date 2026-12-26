@@ -670,3 +670,189 @@
   font-size: 0.73rem;
   color: var(--color-text-muted);
 }
+
+
+/* --- Expanded Panel Mode --------------------------------------------------- */
+.chat-panel--expanded {
+  width: 560px;
+  height: 700px;
+  max-width: calc(100vw - 56px);
+  max-height: calc(100vh - 120px);
+}
+
+/* --- Tool Activity Badges -------------------------------------------------- */
+.chat-tools-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chat-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--color-primary-light);
+  background: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.22);
+  border-radius: var(--radius-full);
+}
+
+/* --- Typing Label ---------------------------------------------------------- */
+.chat-typing__label {
+  margin-left: 6px;
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
+/* --- Inline Markdown Code & Links ------------------------------------------ */
+.chat-inline-code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(99, 102, 241, 0.15);
+  font-family: monospace;
+  font-size: 0.82em;
+}
+
+.chat-inline-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-primary-light);
+  text-decoration: underline;
+  font-size: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.chat-inline-link:hover {
+  opacity: 0.85;
+}
+
+/* --- Enhanced Room Card Badges --------------------------------------------- */
+.chat-room-card__fav {
+  color: #f59e0b;
+  fill: #f59e0b;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.chat-room-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.chat-room-card__badges .chat-room-card__slot {
+  margin-bottom: 0;
+}
+
+.chat-room-card__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.69rem;
+  font-weight: 600;
+  color: var(--color-success);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: var(--radius-sm);
+  padding: 2px 7px;
+}
+
+/* --- Enhanced Proposal Card ------------------------------------------------ */
+.chat-proposal-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chat-proposal-card__sub {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
+.chat-proposal-card__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.chat-proposal-card__label {
+  font-size: 0.71rem;
+  color: var(--color-text-muted);
+}
+
+.chat-proposal-card__input {
+  width: 100%;
+  padding: 6px 9px;
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.chat-proposal-card__input:focus {
+  border-color: var(--color-primary);
+}
+
+/* --- Booking & Pending Inline Actions -------------------------------------- */
+.chat-booking-item--pending {
+  border-left: 3px solid #f59e0b;
+}
+
+.chat-checkedin-tag {
+  margin-left: auto;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+.chat-booking-item__actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.chat-mini-btn {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: opacity var(--transition-fast);
+}
+
+.chat-mini-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-mini-btn--success {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--color-success);
+}
+
+.chat-mini-btn--success:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.24);
+}
+
+.chat-mini-btn--danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: var(--color-danger, #ef4444);
+}
+
+.chat-mini-btn--danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.2);
+}

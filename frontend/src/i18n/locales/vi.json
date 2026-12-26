@@ -1022,6 +1022,25 @@
     "bookingFailedToast": "Không thể đặt phòng. Vui lòng thử lại.",
     "inputPlaceholder": "Nhập tin nhắn... (Enter để gửi)",
     "errorOccurred": "Có lỗi xảy ra. Vui lòng thử lại!",
+    "thinking": "Đang xử lý...",
+    "autoApproveBadge": "Duyệt tự động",
+    "meetingTitleLabel": "Tiêu đề cuộc họp",
+    "noRoomsFoundAt": "Không có phòng trống lúc",
+    "alternativeSlotsHint": "Khung giờ thay thế còn trống:",
+    "roomsUnit": "phòng",
+    "showMoreRooms": "Xem thêm {{count}} phòng",
+    "collapseRooms": "Thu gọn",
+    "expandPanel": "Mở rộng khung chat",
+    "collapsePanel": "Thu nhỏ khung chat",
+    "approveBtn": "✅ Duyệt",
+    "rejectBtn": "❌ Từ chối",
+    "confirmCancelBooking": "Bạn có chắc muốn hủy cuộc họp \"{{title}}\"?",
+    "cancelSuccessToast": "Đã hủy lịch họp!",
+    "checkInSuccessToast": "Check-in thành công!",
+    "approveSuccessToast": "Đã duyệt yêu cầu đặt phòng!",
+    "rejectSuccessToast": "Đã từ chối yêu cầu đặt phòng!",
+    "rejectReasonPrompt": "Nhập lý do từ chối:",
+    "actionFailedToast": "Thao tác thất bại. Vui lòng thử lại.",
     "status": {
       "pending": "⏳ Chờ duyệt",
       "approved": "✅ Đã duyệt",
@@ -1031,7 +1050,9 @@
     "prompts": {
       "roomAvailableToday": "Phòng nào trống hôm nay lúc 2h?",
       "bookRoomTomorrow": "Đặt phòng cho 5 người ngày mai lúc 9h",
-      "myBookingsToday": "Tôi có lịch họp gì hôm nay?"
+      "myBookingsToday": "Tôi có lịch họp gì hôm nay?",
+      "pendingApprovals": "Có lịch đặt phòng nào đang chờ duyệt không?",
+      "weeklyStats": "Thống kê sử dụng phòng tuần này"
     }
   },
   "roomsData": {

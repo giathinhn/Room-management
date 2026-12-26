@@ -2,7 +2,7 @@ import api from './api';
 
 const chatService = {
   async sendMessage(message) {
-    const { data } = await api.post('/ai/chat', { message }, { timeout: 30000 });
+    const { data } = await api.post('/ai/chat', { message }, { timeout: 45000 });
     return data;
   },
 

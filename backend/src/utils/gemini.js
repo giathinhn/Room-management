@@ -1,8 +1,9 @@
 /**
- * gemini.js — Google Gemini API utility (Plan 16: AI Chatbot)
+ * gemini.js — Google Gemini API utility with Native Function Calling (Agent Loop)
  *
- * Calls Gemini REST API using native Node.js fetch (Node 18+).
- * No additional packages required.
+ * Uses native Node.js fetch (Node 18+). No extra packages required.
+ * Supports multi-step tool execution (ReAct loop) so the AI Agent can query
+ * live database state and execute actions before formulating its final answer.
  *
  * Endpoint: POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
  */
@@ -11,141 +12,18 @@ const env = require('../config/env');
 const logger = require('./logger');
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const MAX_AGENT_ITERATIONS = 5;
+const REQUEST_TIMEOUT_MS = 25000;
 
 /**
- * Structured JSON response schema for Gemini.
- * Forces the model to always return a valid JSON matching this shape.
- */
-const RESPONSE_SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    reply: {
-      type: 'STRING',
-      description: 'Tin nhắn trả lời hiển thị cho người dùng. Hỗ trợ markdown đơn giản (**bold**).',
-    },
-    action: {
-      type: 'STRING',
-      enum: [
-        'chat',
-        'query_rooms',
-        'propose_booking',
-        'confirm_booking',
-        'list_bookings',
-        'cancel_booking',
-        'check_availability',
-      ],
-      description: 'Hành động cần thực thi dựa trên ý định của người dùng.',
-    },
-    parameters: {
-      type: 'OBJECT',
-      description: 'Các tham số được trích xuất từ tin nhắn của người dùng.',
-      properties: {
-        date: {
-          type: 'STRING',
-          description: 'Ngày đặt phòng, định dạng YYYY-MM-DD. Ví dụ: 2026-07-03',
-        },
-        startTime: {
-          type: 'STRING',
-          description: 'Giờ bắt đầu, định dạng HH:mm. Ví dụ: 09:00',
-        },
-        endTime: {
-          type: 'STRING',
-          description: 'Giờ kết thúc, định dạng HH:mm. Ví dụ: 10:00',
-        },
-        durationMinutes: {
-          type: 'INTEGER',
-          description: 'Thời lượng cuộc họp tính bằng phút (dùng khi user nói "1 tiếng", "30 phút")',
-        },
-        capacity: {
-          type: 'INTEGER',
-          description: 'Số người tham dự',
-        },
-        equipment: {
-          type: 'ARRAY',
-          items: { type: 'STRING' },
-          description: 'Danh sách thiết bị cần có: máy chiếu, micro, bảng trắng, TV, webcam, loa, điều hòa',
-        },
-        location: {
-          type: 'STRING',
-          description: 'Vị trí/tầng/tòa nhà ưu tiên',
-        },
-        title: {
-          type: 'STRING',
-          description: 'Tiêu đề/mục đích cuộc họp',
-        },
-        roomId: {
-          type: 'STRING',
-          description: 'UUID của phòng được chọn',
-        },
-        roomName: {
-          type: 'STRING',
-          description: 'Tên phòng (dùng khi user đề cập tên phòng cụ thể)',
-        },
-        bookingId: {
-          type: 'STRING',
-          description: 'UUID của booking cần thao tác (hủy, kiểm tra)',
-        },
-        bookingTitle: {
-          type: 'STRING',
-          description: 'Tiêu đề booking cần thao tác (khi user nêu tên booking)',
-        },
-      },
-    },
-  },
-  required: ['reply', 'action'],
-};
-
-/**
- * Call Gemini generateContent endpoint with structured JSON output.
+ * Low-level HTTP call to Gemini generateContent with retry + exponential backoff.
  *
- * @param {Array<{role: 'user'|'model', content: string}>} history - Previous messages
- * @param {string} userMessage - New user message
- * @param {string} systemPrompt - System instruction text
- * @returns {Promise<{reply: string, action: string, parameters?: object}>}
+ * @param {object} requestBody
+ * @returns {Promise<object>} Raw Gemini API response JSON
  */
-async function callGemini(history, userMessage, systemPrompt) {
+async function postGenerateContent(requestBody) {
   const apiKey = env.GEMINI_API_KEY;
   const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-
-  if (!apiKey) {
-    return {
-      reply:
-        '⚠️ AI Chatbot chưa được cấu hình. Vui lòng liên hệ admin để thêm GEMINI_API_KEY vào file .env.',
-      action: 'chat',
-    };
-  }
-
-  // Build conversation contents (Gemini format: 'user' / 'model')
-  const contents = [];
-
-  // Add history (limit to last 20 messages to stay within token budget)
-  const recentHistory = history.slice(-20);
-  for (const msg of recentHistory) {
-    contents.push({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    });
-  }
-
-  // Add current user message
-  contents.push({
-    role: 'user',
-    parts: [{ text: userMessage }],
-  });
-
-  const requestBody = {
-    system_instruction: {
-      parts: [{ text: systemPrompt }],
-    },
-    contents,
-    generationConfig: {
-      response_mime_type: 'application/json',
-      response_schema: RESPONSE_SCHEMA,
-      temperature: 0.7,
-      max_output_tokens: 2048,
-    },
-  };
-
   const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${apiKey}`;
 
   const maxRetries = 3;
@@ -157,12 +35,15 @@ async function callGemini(history, userMessage, systemPrompt) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       if (!response.ok) {
         const errorText = await response.text();
         const errStatus = response.status;
-        logger.error(`[Gemini] API error ${errStatus} (Attempt ${attempt}/${maxRetries}): ${errorText}`);
+        logger.error(
+          `[Gemini] API error ${errStatus} (Attempt ${attempt}/${maxRetries}): ${errorText}`
+        );
 
         if ((errStatus === 429 || errStatus === 503 || errStatus === 500) && attempt < maxRetries) {
           logger.warn(`[Gemini] Temporary error ${errStatus}. Retrying in ${delayMs}ms...`);
@@ -174,22 +55,7 @@ async function callGemini(history, userMessage, systemPrompt) {
         throw new Error(`Gemini API returned ${errStatus}: ${errorText}`);
       }
 
-      const data = await response.json();
-
-      let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) {
-        throw new Error('Gemini returned empty response');
-      }
-
-      // Safe clean markdown codeblock wrappers
-      rawText = rawText.trim();
-      if (rawText.startsWith('```')) {
-        rawText = rawText.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
-      }
-
-      const parsed = JSON.parse(rawText);
-      return parsed;
-
+      return await response.json();
     } catch (err) {
       if (attempt === maxRetries) {
         logger.error(`[Gemini] Final attempt failed: ${err.message}`);
@@ -202,4 +68,193 @@ async function callGemini(history, userMessage, systemPrompt) {
   }
 }
 
-module.exports = { callGemini };
+/**
+ * Extract visible text from Gemini candidate parts (skipping internal thought parts if any).
+ *
+ * @param {Array<object>} parts
+ * @returns {string}
+ */
+function extractText(parts = []) {
+  return parts
+    .filter((p) => typeof p.text === 'string' && !p.thought)
+    .map((p) => p.text)
+    .join('\n')
+    .trim();
+}
+
+/**
+ * Extract functionCall objects from Gemini candidate parts.
+ *
+ * @param {Array<object>} parts
+ * @returns {Array<{name: string, args: object}>}
+ */
+function extractFunctionCalls(parts = []) {
+  return parts
+    .filter((p) => p.functionCall && p.functionCall.name)
+    .map((p) => ({
+      name: p.functionCall.name,
+      args: p.functionCall.args || {},
+    }));
+}
+
+/**
+ * Run a multi-step Gemini Agent loop with Function Calling.
+ *
+ * @param {object} options
+ * @param {Array<{role: 'user'|'assistant', content: string}>} options.history
+ * @param {string} options.userMessage
+ * @param {string} options.systemPrompt
+ * @param {Array<object>} options.toolDeclarations - Gemini function_declarations array
+ * @param {(name: string, args: object) => Promise<object>} options.executeTool - Tool runner
+ * @returns {Promise<{reply: string, toolsUsed: string[]}>}
+ */
+async function runAgentLoop({
+  history = [],
+  userMessage,
+  systemPrompt,
+  toolDeclarations = [],
+  executeTool,
+}) {
+  if (!env.GEMINI_API_KEY) {
+    return {
+      reply:
+        '⚠️ AI Agent chưa được cấu hình. Vui lòng liên hệ quản trị viên để thêm `GEMINI_API_KEY` vào file `.env`.',
+      toolsUsed: [],
+    };
+  }
+
+  // Build initial conversation contents (Gemini format: 'user' / 'model')
+  const contents = [];
+  const recentHistory = history.slice(-20);
+  for (const msg of recentHistory) {
+    if (!msg.content || !msg.content.trim()) continue;
+    const role = msg.role === 'assistant' ? 'model' : 'user';
+    // Merge consecutive same-role messages to keep strict user/model alternation
+    if (contents.length > 0 && contents[contents.length - 1].role === role) {
+      contents[contents.length - 1].parts.push({ text: msg.content });
+    } else {
+      contents.push({
+        role,
+        parts: [{ text: msg.content }],
+      });
+    }
+  }
+
+  // Gemini requires conversation to start with a 'user' turn
+  while (contents.length > 0 && contents[0].role !== 'user') {
+    contents.shift();
+  }
+
+  // Append current user message
+  if (contents.length > 0 && contents[contents.length - 1].role === 'user') {
+    contents[contents.length - 1].parts.push({ text: userMessage });
+  } else {
+    contents.push({
+      role: 'user',
+      parts: [{ text: userMessage }],
+    });
+  }
+
+  const toolsUsed = [];
+  const toolsConfig =
+    toolDeclarations.length > 0
+      ? [{ function_declarations: toolDeclarations }]
+      : undefined;
+
+  for (let step = 0; step < MAX_AGENT_ITERATIONS; step++) {
+    const requestBody = {
+      system_instruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents,
+      generationConfig: {
+        temperature: 0.4,
+        max_output_tokens: 2048,
+      },
+    };
+
+    if (toolsConfig) {
+      requestBody.tools = toolsConfig;
+      requestBody.tool_config = {
+        function_calling_config: { mode: 'AUTO' },
+      };
+    }
+
+    const data = await postGenerateContent(requestBody);
+    const candidate = data?.candidates?.[0];
+    const parts = candidate?.content?.parts || [];
+
+    if (parts.length === 0) {
+      logger.warn('[Gemini] Empty parts returned from candidate:', JSON.stringify(candidate));
+      break;
+    }
+
+    const functionCalls = extractFunctionCalls(parts);
+
+    // No tool calls -> final answer reached
+    if (functionCalls.length === 0) {
+      const finalText = extractText(parts);
+      return {
+        reply: finalText || 'Mình đã xử lý yêu cầu của bạn.',
+        toolsUsed,
+      };
+    }
+
+    // Preserve the exact model turn (including any thought_signature / functionCall parts)
+    contents.push({
+      role: 'model',
+      parts,
+    });
+
+    // Execute all requested tool calls in parallel
+    const responseParts = await Promise.all(
+      functionCalls.map(async (fc) => {
+        toolsUsed.push(fc.name);
+        logger.info(`[AIAgent] Calling tool: ${fc.name} with args: ${JSON.stringify(fc.args)}`);
+        try {
+          const result = await executeTool(fc.name, fc.args);
+          return {
+            functionResponse: {
+              name: fc.name,
+              response: { result },
+            },
+          };
+        } catch (toolErr) {
+          logger.error(`[AIAgent] Tool ${fc.name} error: ${toolErr.message}`);
+          return {
+            functionResponse: {
+              name: fc.name,
+              response: {
+                error: toolErr.message || 'Tool execution failed',
+              },
+            },
+          };
+        }
+      })
+    );
+
+    // Feed tool results back as a 'user' turn
+    contents.push({
+      role: 'user',
+      parts: responseParts,
+    });
+  }
+
+  // Fallback if max iterations reached without a final text turn
+  const fallbackBody = {
+    system_instruction: { parts: [{ text: systemPrompt }] },
+    contents,
+    generationConfig: {
+      temperature: 0.4,
+      max_output_tokens: 1024,
+    },
+  };
+  const fallbackData = await postGenerateContent(fallbackBody);
+  const fallbackParts = fallbackData?.candidates?.[0]?.content?.parts || [];
+  return {
+    reply: extractText(fallbackParts) || 'Mình đã hoàn tất tra cứu thông tin cho bạn.',
+    toolsUsed,
+  };
+}
+
+module.exports = { runAgentLoop };

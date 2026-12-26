@@ -1028,6 +1028,25 @@
     "bookingFailedToast": "Failed to book room. Please try again.",
     "inputPlaceholder": "Type a message... (Enter to send)",
     "errorOccurred": "An error occurred. Please try again!",
+    "thinking": "Thinking...",
+    "autoApproveBadge": "Auto-approve",
+    "meetingTitleLabel": "Meeting title",
+    "noRoomsFoundAt": "No available rooms at",
+    "alternativeSlotsHint": "Available alternative time slots:",
+    "roomsUnit": "rooms",
+    "showMoreRooms": "Show {{count}} more rooms",
+    "collapseRooms": "Collapse",
+    "expandPanel": "Expand chat panel",
+    "collapsePanel": "Collapse chat panel",
+    "approveBtn": "✅ Approve",
+    "rejectBtn": "❌ Reject",
+    "confirmCancelBooking": "Are you sure you want to cancel \"{{title}}\"?",
+    "cancelSuccessToast": "Booking cancelled!",
+    "checkInSuccessToast": "Checked in successfully!",
+    "approveSuccessToast": "Booking approved!",
+    "rejectSuccessToast": "Booking rejected!",
+    "rejectReasonPrompt": "Enter rejection reason:",
+    "actionFailedToast": "Action failed. Please try again.",
     "status": {
       "pending": "⏳ Pending",
       "approved": "✅ Approved",
@@ -1037,7 +1056,9 @@
     "prompts": {
       "roomAvailableToday": "Which rooms are available today at 2 PM?",
       "bookRoomTomorrow": "Book a room for 5 people tomorrow at 9 AM",
-      "myBookingsToday": "What meetings do I have scheduled for today?"
+      "myBookingsToday": "What meetings do I have scheduled for today?",
+      "pendingApprovals": "Are there any pending bookings to approve?",
+      "weeklyStats": "Show room usage stats for this week"
     }
   },
   "roomsData": {
