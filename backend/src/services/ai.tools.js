@@ -6,14 +6,95 @@
  * structured card data for the frontend ChatWidget.
  */
 
+const { z } = require('zod');
 const prisma = require('../config/database');
 const bookingService = require('./booking.service');
 const settingsService = require('./settings.service');
 const dashboardService = require('./dashboard.service');
 const templateService = require('./template.service');
+const { sanitizeDbText, auditLog } = require('../utils/ai.security');
 
 const VN_TZ = 'Asia/Ho_Chi_Minh';
 const VN_OFFSET = '+07:00';
+const MAX_MUTATIONS_PER_TURN = 1;
+
+const MUTATING_TOOLS = new Set([
+  'cancel_booking',
+  'check_in_booking',
+  'approve_booking',
+  'reject_booking',
+]);
+
+// ─── Strict Argument Schemas (Zod) ───────────────────────────────────────────
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Định dạng ngày phải là YYYY-MM-DD');
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Định dạng giờ phải là HH:mm');
+const uuidSchema = z.string().uuid('ID không đúng định dạng UUID');
+const shortText = (max = 150) => z.string().trim().min(1).max(max);
+
+const TOOL_ARG_SCHEMAS = {
+  search_available_rooms: z.object({
+    date: dateSchema,
+    startTime: timeSchema,
+    endTime: timeSchema.optional(),
+    durationMinutes: z.coerce.number().int().min(15).max(1440).optional(),
+    capacity: z.coerce.number().int().min(1).max(1000).optional(),
+    equipment: z.array(shortText(60)).max(10).optional(),
+    location: shortText(100).optional(),
+    favoritesOnly: z.boolean().optional(),
+  }),
+  check_room_availability: z.object({
+    roomId: uuidSchema.optional(),
+    roomName: shortText(100).optional(),
+    date: dateSchema,
+    startTime: timeSchema.optional(),
+    endTime: timeSchema.optional(),
+  }),
+  get_room_details: z.object({
+    roomName: shortText(100).optional(),
+  }),
+  propose_booking: z.object({
+    roomId: uuidSchema.optional(),
+    roomName: shortText(100).optional(),
+    date: dateSchema,
+    startTime: timeSchema,
+    endTime: timeSchema.optional(),
+    durationMinutes: z.coerce.number().int().min(15).max(1440).optional(),
+    title: shortText(200).optional(),
+  }),
+  list_my_bookings: z.object({
+    date: dateSchema.optional(),
+    startDate: dateSchema.optional(),
+    endDate: dateSchema.optional(),
+    status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(),
+  }),
+  cancel_booking: z.object({
+    bookingId: uuidSchema.optional(),
+    bookingTitle: shortText(200).optional(),
+  }),
+  check_in_booking: z.object({
+    bookingId: uuidSchema.optional(),
+    bookingTitle: shortText(200).optional(),
+  }),
+  list_my_templates: z.object({}),
+  list_favorite_rooms: z.object({}),
+  list_pending_bookings: z.object({
+    limit: z.coerce.number().int().min(1).max(20).optional(),
+  }),
+  approve_booking: z.object({
+    bookingId: uuidSchema.optional(),
+    bookingTitle: shortText(200).optional(),
+  }),
+  reject_booking: z.object({
+    bookingId: uuidSchema.optional(),
+    bookingTitle: shortText(200).optional(),
+    reason: shortText(300),
+  }),
+  get_room_analytics: z.object({
+    startDate: dateSchema.optional(),
+    endDate: dateSchema.optional(),
+  }),
+};
 
 // ─── Time Helpers (Explicit UTC+7) ───────────────────────────────────────────
 
@@ -303,16 +384,50 @@ function getToolsForRole(userRole) {
 // ─── Tool Executors ──────────────────────────────────────────────────────────
 
 function createToolExecutor({ userId, userRole, uiPayload }) {
-  return async function executeTool(name, args = {}) {
+  const allowedTools = new Set(getToolsForRole(userRole).map((t) => t.name));
+  let mutationCount = 0;
+
+  return async function executeTool(name, rawArgs = {}) {
+    // 1. Hard RBAC & allowlist boundary check
+    if (!allowedTools.has(name)) {
+      auditLog('TOOL_UNAUTHORIZED', { userId, userRole, tool: name });
+      return { error: 'Bạn không có quyền thực thi hành động này.' };
+    }
+
+    // 2. Cap mutating actions per user turn to prevent bulk-action prompt injection
+    if (MUTATING_TOOLS.has(name)) {
+      if (mutationCount >= MAX_MUTATIONS_PER_TURN) {
+        auditLog('TOOL_MUTATION_LIMIT_EXCEEDED', { userId, userRole, tool: name });
+        return {
+          error:
+            'Vì lý do bảo mật, trợ lý chỉ thực hiện tối đa 1 thao tác thay đổi dữ liệu (hủy/duyệt/từ chối/check-in) trong mỗi lượt tin nhắn. Vui lòng xác nhận tiếp ở lượt sau.',
+        };
+      }
+      mutationCount += 1;
+    }
+
+    // 3. Strict Zod schema validation on tool arguments
+    const schema = TOOL_ARG_SCHEMAS[name];
+    let args = rawArgs || {};
+    if (schema) {
+      const parsed = schema.safeParse(args);
+      if (!parsed.success) {
+        const firstIssue = parsed.error.issues?.[0]?.message || 'Tham số không hợp lệ';
+        auditLog('TOOL_INVALID_ARGS', { userId, tool: name, issue: firstIssue });
+        return { error: `Tham số không hợp lệ: ${firstIssue}` };
+      }
+      args = parsed.data;
+    }
+
     switch (name) {
       case 'search_available_rooms':
         return execSearchAvailableRooms(args, userId, uiPayload);
       case 'check_room_availability':
-        return execCheckRoomAvailability(args, uiPayload);
+        return execCheckRoomAvailability(args, userId, userRole, uiPayload);
       case 'get_room_details':
         return execGetRoomDetails(args, userId);
       case 'propose_booking':
-        return execProposeBooking(args, uiPayload);
+        return execProposeBooking(args, userId, userRole, uiPayload);
       case 'list_my_bookings':
         return execListMyBookings(args, userId, uiPayload);
       case 'cancel_booking':
@@ -332,7 +447,7 @@ function createToolExecutor({ userId, userRole, uiPayload }) {
       case 'get_room_analytics':
         return execGetRoomAnalytics(args, userRole);
       default:
-        return { error: `Unknown tool: ${name}` };
+        return { error: 'Hành động không được hỗ trợ.' };
     }
   };
 }
@@ -506,11 +621,11 @@ async function execSearchAvailableRooms(args, userId, uiPayload) {
   };
 }
 
-async function execCheckRoomAvailability(args, uiPayload) {
+async function execCheckRoomAvailability(args, userId, userRole, uiPayload) {
   const { roomId, roomName, date, startTime, endTime } = args;
   const room = await resolveRoom(roomId, roomName);
   if (!room) {
-    return { error: `Không tìm thấy phòng họp "${roomName || roomId || ''}".` };
+    return { error: `Không tìm thấy phòng họp "${sanitizeDbText(roomName || roomId || '', 80)}".` };
   }
 
   const dayStart = parseVnDateTime(date, startTime || '00:00');
@@ -522,6 +637,8 @@ async function execCheckRoomAvailability(args, uiPayload) {
   if (!dayStart || !dayEnd || dayEnd <= dayStart) {
     return { error: 'Ngày hoặc khung giờ không hợp lệ.' };
   }
+
+  const isPrivileged = userRole === 'admin' || userRole === 'approver';
 
   const bookings = await prisma.booking.findMany({
     where: {
@@ -545,21 +662,26 @@ async function execCheckRoomAvailability(args, uiPayload) {
   return {
     room: {
       id: room.id,
-      name: room.name,
+      name: sanitizeDbText(room.name, 100),
       capacity: room.capacity,
-      location: room.location,
+      location: sanitizeDbText(room.location, 150),
       autoApprove: room.autoApprove,
     },
     date,
     checkedRange: startTime ? `${startTime}–${formatVnTime(dayEnd)}` : 'Cả ngày',
     available: bookings.length === 0,
-    bookings: bookings.map((b) => ({
-      title: b.title,
-      status: b.status,
-      startTime: formatVnTime(b.startTime),
-      endTime: formatVnTime(b.endTime),
-      bookedBy: b.user?.fullName,
-    })),
+    bookings: bookings.map((b) => {
+      const canSeeDetails = isPrivileged || b.userId === userId;
+      return {
+        title: canSeeDetails ? sanitizeDbText(b.title, 150) : 'Đã được đặt',
+        status: b.status,
+        startTime: formatVnTime(b.startTime),
+        endTime: formatVnTime(b.endTime),
+        ...(canSeeDetails && b.user?.fullName
+          ? { bookedBy: sanitizeDbText(b.user.fullName, 100) }
+          : {}),
+      };
+    }),
   };
 }
 
@@ -607,15 +729,17 @@ async function execGetRoomDetails(args, userId) {
   };
 }
 
-async function execProposeBooking(args, uiPayload) {
+async function execProposeBooking(args, userId, userRole, uiPayload) {
   const { roomId, roomName, date, startTime, endTime, durationMinutes, title } = args;
 
   const room = await resolveRoom(roomId, roomName);
   if (!room) {
-    return { error: `Không tìm thấy phòng "${roomName || roomId || ''}". Vui lòng chọn một phòng hợp lệ.` };
+    return {
+      error: `Không tìm thấy phòng "${sanitizeDbText(roomName || roomId || '', 80)}". Vui lòng chọn một phòng hợp lệ.`,
+    };
   }
   if (!room.isActive) {
-    return { error: `Phòng ${room.name} hiện đang tạm ngưng hoạt động.` };
+    return { error: `Phòng ${sanitizeDbText(room.name, 100)} hiện đang tạm ngưng hoạt động.` };
   }
 
   const resolvedEnd = resolveEndTime(startTime, endTime, durationMinutes);
@@ -666,15 +790,16 @@ async function execProposeBooking(args, uiPayload) {
       startTime: { lt: endDt },
       endTime: { gt: startDt },
     },
-    select: { title: true, startTime: true, endTime: true, status: true },
+    select: { userId: true, title: true, startTime: true, endTime: true, status: true },
     take: 3,
   });
 
   if (conflicts.length > 0) {
+    const isPrivileged = userRole === 'admin' || userRole === 'approver';
     return {
-      error: `Phòng ${room.name} đã có lịch trùng trong khung giờ ${startTime}–${resolvedEnd} ngày ${date}.`,
+      error: `Phòng ${sanitizeDbText(room.name, 100)} đã có lịch trùng trong khung giờ ${startTime}–${resolvedEnd} ngày ${date}.`,
       conflicts: conflicts.map((c) => ({
-        title: c.title,
+        title: isPrivileged || c.userId === userId ? sanitizeDbText(c.title, 150) : 'Đã được đặt',
         startTime: formatVnTime(c.startTime),
         endTime: formatVnTime(c.endTime),
         status: c.status,
@@ -815,6 +940,7 @@ async function execCancelBooking(args, userId, userRole, uiPayload) {
   }
 
   const cancelled = await bookingService.cancel(booking.id, { id: userId, role: userRole });
+  auditLog('AI_TOOL_CANCEL_BOOKING', { userId, userRole, bookingId: cancelled.id });
   uiPayload.action = 'cancel_booking';
   uiPayload.booking = cancelled;
 
@@ -875,6 +1001,7 @@ async function execCheckInBooking(args, userId, userRole, uiPayload) {
   }
 
   const updated = await bookingService.checkIn(booking.id, userId, userRole);
+  auditLog('AI_TOOL_CHECKIN_BOOKING', { userId, userRole, bookingId: updated.id });
   uiPayload.action = 'check_in_booking';
   uiPayload.booking = updated;
 
@@ -974,6 +1101,7 @@ async function execApproveBooking(args, userId, userRole, uiPayload) {
   if (!targetId) return { error: 'Vui lòng cung cấp ID hoặc tiêu đề booking cần duyệt.' };
 
   const approved = await bookingService.approve(targetId, userId);
+  auditLog('AI_TOOL_APPROVE_BOOKING', { userId, userRole, bookingId: approved.id });
   uiPayload.action = 'approve_booking';
   uiPayload.booking = approved;
 
@@ -1013,6 +1141,7 @@ async function execRejectBooking(args, userId, userRole, uiPayload) {
     userId,
     args.reason || 'Không phù hợp lịch trình'
   );
+  auditLog('AI_TOOL_REJECT_BOOKING', { userId, userRole, bookingId: rejected.id });
   uiPayload.action = 'reject_booking';
   uiPayload.booking = rejected;
 

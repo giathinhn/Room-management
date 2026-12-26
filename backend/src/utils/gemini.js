@@ -10,13 +10,16 @@
 
 const env = require('../config/env');
 const logger = require('./logger');
+const { redactSecrets } = require('./ai.security');
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_AGENT_ITERATIONS = 5;
+const MAX_TOOL_CALLS_PER_TURN = 8;
 const REQUEST_TIMEOUT_MS = 25000;
 
 /**
  * Low-level HTTP call to Gemini generateContent with retry + exponential backoff.
+ * Passes API key via x-goog-api-key header (never in URL query string).
  *
  * @param {object} requestBody
  * @returns {Promise<object>} Raw Gemini API response JSON
@@ -24,7 +27,7 @@ const REQUEST_TIMEOUT_MS = 25000;
 async function postGenerateContent(requestBody) {
   const apiKey = env.GEMINI_API_KEY;
   const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${apiKey}`;
+  const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent`;
 
   const maxRetries = 3;
   let delayMs = 1000;
@@ -33,16 +36,19 @@ async function postGenerateContent(requestBody) {
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify(requestBody),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       if (!response.ok) {
-        const errorText = await response.text();
+        const errorText = redactSecrets(await response.text());
         const errStatus = response.status;
         logger.error(
-          `[Gemini] API error ${errStatus} (Attempt ${attempt}/${maxRetries}): ${errorText}`
+          `[Gemini] API error ${errStatus} (Attempt ${attempt}/${maxRetries}): ${errorText.slice(0, 500)}`
         );
 
         if ((errStatus === 429 || errStatus === 503 || errStatus === 500) && attempt < maxRetries) {
@@ -52,16 +58,17 @@ async function postGenerateContent(requestBody) {
           continue;
         }
 
-        throw new Error(`Gemini API returned ${errStatus}: ${errorText}`);
+        throw new Error(`Gemini API returned ${errStatus}`);
       }
 
       return await response.json();
     } catch (err) {
+      const safeMsg = redactSecrets(err.message || 'Unknown error');
       if (attempt === maxRetries) {
-        logger.error(`[Gemini] Final attempt failed: ${err.message}`);
-        throw err;
+        logger.error(`[Gemini] Final attempt failed: ${safeMsg}`);
+        throw new Error(safeMsg);
       }
-      logger.warn(`[Gemini] Attempt ${attempt} failed: ${err.message}. Retrying in ${delayMs}ms...`);
+      logger.warn(`[Gemini] Attempt ${attempt} failed: ${safeMsg}. Retrying in ${delayMs}ms...`);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       delayMs *= 2;
     }
@@ -206,11 +213,19 @@ async function runAgentLoop({
       parts,
     });
 
-    // Execute all requested tool calls in parallel
+    // Enforce per-turn tool call budget to prevent runaway / prompt-injected fan-out
+    const remainingBudget = MAX_TOOL_CALLS_PER_TURN - toolsUsed.length;
+    if (remainingBudget <= 0) {
+      logger.warn('[AIAgent] Tool call budget exceeded for turn; forcing final synthesis.');
+      break;
+    }
+    const callsToRun = functionCalls.slice(0, remainingBudget);
+
+    // Execute requested tool calls in parallel
     const responseParts = await Promise.all(
-      functionCalls.map(async (fc) => {
+      callsToRun.map(async (fc) => {
         toolsUsed.push(fc.name);
-        logger.info(`[AIAgent] Calling tool: ${fc.name} with args: ${JSON.stringify(fc.args)}`);
+        logger.info(`[AIAgent] Calling tool: ${fc.name}`);
         try {
           const result = await executeTool(fc.name, fc.args);
           return {
@@ -220,12 +235,13 @@ async function runAgentLoop({
             },
           };
         } catch (toolErr) {
-          logger.error(`[AIAgent] Tool ${fc.name} error: ${toolErr.message}`);
+          const safeErr = redactSecrets(toolErr.message || 'Tool execution failed');
+          logger.error(`[AIAgent] Tool ${fc.name} error: ${safeErr}`);
           return {
             functionResponse: {
               name: fc.name,
               response: {
-                error: toolErr.message || 'Tool execution failed',
+                error: safeErr,
               },
             },
           };

@@ -509,7 +509,10 @@ const ChatWidget = () => {
       const errMsg = {
         id: `err-${Date.now()}`,
         role: 'assistant',
-        content: err.response?.data?.message || t('chat.errorOccurred'),
+        content:
+          err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          t('chat.errorOccurred'),
         metadata: null,
         createdAt: new Date().toISOString(),
       };
@@ -766,8 +769,9 @@ const ChatWidget = () => {
       }
       const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
       if (linkMatch) {
-        const [, label, href] = linkMatch;
-        if (href.startsWith('/')) {
+        const [, label, rawHref] = linkMatch;
+        const href = rawHref.trim();
+        if (href.startsWith('/') && !href.startsWith('//')) {
           return (
             <button
               key={i}
@@ -782,11 +786,20 @@ const ChatWidget = () => {
             </button>
           );
         }
-        return (
-          <a key={i} href={href} target="_blank" rel="noreferrer" className="chat-inline-link">
-            {label}
-          </a>
-        );
+        if (/^https?:\/\//i.test(href)) {
+          return (
+            <a
+              key={i}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="chat-inline-link"
+            >
+              {label}
+            </a>
+          );
+        }
+        return label;
       }
       return part;
     });

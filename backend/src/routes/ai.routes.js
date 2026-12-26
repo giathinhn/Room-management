@@ -7,6 +7,7 @@ const express = require('express');
 const router = express.Router();
 const aiController = require('../controllers/ai.controller');
 const authenticate = require('../middlewares/auth.middleware');
+const aiRateLimit = require('../middlewares/aiRateLimit.middleware');
 
 /**
  * @swagger
@@ -39,7 +40,7 @@ const authenticate = require('../middlewares/auth.middleware');
  *                 reply: { type: string, example: "Tôi tìm thấy phòng họp..." }
  *                 suggestedAction: { type: object, description: "Các thao tác đề xuất nếu có (vd điền sẵn booking info)" }
  */
-router.post('/chat', authenticate, aiController.chat);
+router.post('/chat', authenticate, aiRateLimit, aiController.chat);
 
 /**
  * @swagger
