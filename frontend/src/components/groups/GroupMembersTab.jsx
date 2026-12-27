@@ -34,14 +34,12 @@ function GroupMembersTab({
   currentUserId,
   currentUserRole,
   onMembersChanged,
-  onLeftGroup,
+  onRequestLeave,
 }) {
   const { t } = useTranslation();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [pendingRemove, setPendingRemove] = useState(null);
-  const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [busyUserId, setBusyUserId] = useState(null);
-  const [isLeaving, setIsLeaving] = useState(false);
 
   const isOwner = currentUserRole === 'owner';
   const members = useMemo(() => group?.members || [], [group?.members]);
@@ -81,23 +79,6 @@ function GroupMembersTab({
     }
   };
 
-  const handleConfirmLeave = async () => {
-    if (!group?.id || !currentUserId || isLeaving) return;
-    setIsLeaving(true);
-    try {
-      const res = await groupService.removeMember(group.id, currentUserId);
-      toast.success(t('groups.toasts.leaveGroupSuccess'));
-      setIsLeaveOpen(false);
-      onLeftGroup?.(group.id, Boolean(res?.data?.deleted));
-    } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.removeMemberError'));
-    } finally {
-      setIsLeaving(false);
-    }
-  };
-
-  const isSoleOwner = isOwner && ownerCount <= 1;
-
   return (
     <div className="group-tab-pane">
       <div className="group-section-toolbar">
@@ -118,7 +99,7 @@ function GroupMembersTab({
           <button
             type="button"
             className="btn btn--secondary btn--sm"
-            onClick={() => setIsLeaveOpen(true)}
+            onClick={() => onRequestLeave?.()}
           >
             <FiLogOut size={14} />
             <span>{t('groups.members.leaveGroup')}</span>
@@ -249,40 +230,6 @@ function GroupMembersTab({
               disabled={Boolean(busyUserId)}
             >
               {busyUserId ? t('groups.deleteModal.deleting') : t('common.confirm')}
-            </button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Leave Group Confirmation */}
-      <Modal
-        isOpen={isLeaveOpen}
-        onClose={() => !isLeaving && setIsLeaveOpen(false)}
-        title={t('groups.members.leaveConfirmTitle')}
-      >
-        <div className="confirm-dialog">
-          <p className="confirm-dialog__message">
-            {t('groups.members.leaveConfirmMessage', { name: group?.name || '' })}
-          </p>
-          {isSoleOwner && (
-            <p className="group-modal-note">{t('groups.members.leaveLastOwnerNote')}</p>
-          )}
-          <div className="confirm-dialog__actions">
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setIsLeaveOpen(false)}
-              disabled={isLeaving}
-            >
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--danger"
-              onClick={handleConfirmLeave}
-              disabled={isLeaving}
-            >
-              {isLeaving ? t('groups.deleteModal.deleting') : t('groups.members.leaveGroup')}
             </button>
           </div>
         </div>

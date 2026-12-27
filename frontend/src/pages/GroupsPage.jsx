@@ -126,6 +126,22 @@ const upsertDocument = (prev, incoming) => {
   return [incoming, ...prev];
 };
 
+const syncMessagesOnReconnect = (prev, freshMessages, freshHasMore) => {
+  if (!Array.isArray(freshMessages) || freshMessages.length === 0) {
+    return { messages: [], keptOlder: false };
+  }
+  if (!freshHasMore) {
+    return { messages: freshMessages, keptOlder: false };
+  }
+  const oldestFreshTime = new Date(freshMessages[0].createdAt).getTime();
+  const freshIds = new Set(freshMessages.map((m) => m.id));
+  const olderLoaded = prev.filter((m) => {
+    const tMs = new Date(m.createdAt).getTime();
+    return tMs < oldestFreshTime && !freshIds.has(m.id);
+  });
+  return { messages: [...olderLoaded, ...freshMessages], keptOlder: olderLoaded.length > 0 };
+};
+
 function GroupsPage() {
   const { groupId: routeGroupId } = useParams();
   const navigate = useNavigate();
@@ -174,6 +190,14 @@ function GroupsPage() {
   const typingTimersRef = useRef(new Map());
   const socketErrorShownRef = useRef(false);
   const currentUserIdRef = useRef(user?.id || null);
+  const messagesRef = useRef([]);
+  const pendingSelfRemovalGroupIdRef = useRef(null);
+  const hasConnectedOnceRef = useRef(false);
+  const wasDisconnectedRef = useRef(false);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     activeGroupIdRef.current = routeGroupId || null;
@@ -216,10 +240,15 @@ function GroupsPage() {
 
   const refreshActiveGroupDetails = useCallback(
     async (targetGroupId, { handleRemoval = true } = {}) => {
-      if (!targetGroupId) return;
+      if (!targetGroupId || pendingSelfRemovalGroupIdRef.current === targetGroupId) return;
       try {
         const res = await groupService.getGroup(targetGroupId);
-        if (activeGroupIdRef.current !== targetGroupId) return;
+        if (
+          activeGroupIdRef.current !== targetGroupId ||
+          pendingSelfRemovalGroupIdRef.current === targetGroupId
+        ) {
+          return;
+        }
         const details = res?.data;
         if (details) {
           setActiveGroup(details);
@@ -228,7 +257,12 @@ function GroupsPage() {
           }
         }
       } catch (err) {
-        if (activeGroupIdRef.current !== targetGroupId) return;
+        if (
+          activeGroupIdRef.current !== targetGroupId ||
+          pendingSelfRemovalGroupIdRef.current === targetGroupId
+        ) {
+          return;
+        }
         const status = err?.response?.status;
         if (handleRemoval && (status === 403 || status === 404)) {
           toast.error(
@@ -240,6 +274,77 @@ function GroupsPage() {
           fetchGroups({ silent: true });
           navigate('/groups', { replace: true });
         }
+      }
+    },
+    [t, fetchGroups, navigate]
+  );
+
+  const resyncActiveGroup = useCallback(
+    async (targetGroupId) => {
+      if (!targetGroupId || pendingSelfRemovalGroupIdRef.current === targetGroupId) return;
+      const seq = loadSeqRef.current;
+      const [groupRes, msgRes, docRes, bookingRes] = await Promise.allSettled([
+        groupService.getGroup(targetGroupId),
+        groupService.getMessages(targetGroupId, { limit: 50 }),
+        groupService.getDocuments(targetGroupId),
+        groupService.getGroupBookings(targetGroupId),
+      ]);
+
+      if (
+        loadSeqRef.current !== seq ||
+        activeGroupIdRef.current !== targetGroupId ||
+        pendingSelfRemovalGroupIdRef.current === targetGroupId
+      ) {
+        return;
+      }
+
+      if (groupRes.status === 'fulfilled') {
+        const details = groupRes.value?.data;
+        if (details) {
+          setActiveGroup(details);
+          if (Array.isArray(details.onlineUserIds)) {
+            setOnlineUserIds((prev) => (prev.length > 0 ? prev : details.onlineUserIds));
+          }
+        }
+      } else {
+        const status = groupRes.reason?.response?.status;
+        if (status === 403 || status === 404) {
+          toast.error(
+            status === 404
+              ? t('groups.toasts.groupDeletedNotice')
+              : t('groups.toasts.removedFromGroupNotice')
+          );
+          setActiveGroup(null);
+          fetchGroups({ silent: true });
+          navigate('/groups', { replace: true });
+          return;
+        }
+      }
+
+      if (msgRes.status === 'fulfilled') {
+        const payload = msgRes.value;
+        const freshMessages = Array.isArray(payload?.data) ? payload.data : [];
+        const freshHasMore = Boolean(payload?.hasMore);
+        const { keptOlder } = syncMessagesOnReconnect(
+          messagesRef.current,
+          freshMessages,
+          freshHasMore
+        );
+        setMessages((prev) =>
+          syncMessagesOnReconnect(prev, freshMessages, freshHasMore).messages
+        );
+        if (!keptOlder) {
+          setNextCursor(payload?.nextCursor || null);
+          setHasMore(freshHasMore);
+        }
+      }
+
+      if (docRes.status === 'fulfilled') {
+        setDocuments(Array.isArray(docRes.value?.data) ? docRes.value.data : []);
+      }
+
+      if (bookingRes.status === 'fulfilled') {
+        setBookings(Array.isArray(bookingRes.value?.data) ? bookingRes.value.data : []);
       }
     },
     [t, fetchGroups, navigate]
@@ -339,22 +444,48 @@ function GroupsPage() {
     const socket = connectSocket();
     if (!socket) return undefined;
 
-    const joinActiveGroup = () => {
+    if (socket.connected) {
+      hasConnectedOnceRef.current = true;
+    }
+
+    const joinActiveGroup = ({ resync = false } = {}) => {
       const currentId = activeGroupIdRef.current;
-      if (!currentId) return;
+      if (!currentId || pendingSelfRemovalGroupIdRef.current === currentId) return;
       socket.emit('group:join', { groupId: currentId }, (ack) => {
-        if (ack?.ok && Array.isArray(ack.onlineUserIds) && activeGroupIdRef.current === currentId) {
-          setOnlineUserIds(ack.onlineUserIds);
+        if (
+          activeGroupIdRef.current !== currentId ||
+          pendingSelfRemovalGroupIdRef.current === currentId
+        ) {
+          return;
+        }
+        if (ack?.ok) {
+          if (Array.isArray(ack.onlineUserIds)) {
+            setOnlineUserIds(ack.onlineUserIds);
+          }
+          if (resync) {
+            resyncActiveGroup(currentId);
+            fetchGroups({ silent: true });
+          }
+        } else {
+          refreshActiveGroupDetails(currentId, { handleRemoval: true });
         }
       });
     };
 
     const onConnect = () => {
+      const isReconnect = hasConnectedOnceRef.current || wasDisconnectedRef.current;
+      hasConnectedOnceRef.current = true;
+      wasDisconnectedRef.current = false;
       socketErrorShownRef.current = false;
-      joinActiveGroup();
+      joinActiveGroup({ resync: isReconnect });
+    };
+
+    const onDisconnect = () => {
+      wasDisconnectedRef.current = true;
     };
 
     const onConnectError = () => {
+      wasDisconnectedRef.current = true;
       if (!socketErrorShownRef.current) {
         socketErrorShownRef.current = true;
         toast.error(t('groups.toasts.socketConnectionError'));
@@ -452,6 +583,9 @@ function GroupsPage() {
 
     const onMembersUpdated = (payload) => {
       const targetGroupId = payload?.groupId;
+      if (targetGroupId && pendingSelfRemovalGroupIdRef.current === targetGroupId) {
+        return;
+      }
       if (payload?.deleted && targetGroupId === activeGroupIdRef.current) {
         toast.error(t('groups.toasts.groupDeletedNotice'));
         setActiveGroup(null);
@@ -467,6 +601,7 @@ function GroupsPage() {
     };
 
     socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
     socket.on('connect_error', onConnectError);
     socket.on('group:message', onMessage);
     socket.on('group:message_updated', onMessageUpdated);
@@ -479,6 +614,7 @@ function GroupsPage() {
 
     return () => {
       socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
       socket.off('connect_error', onConnectError);
       socket.off('group:message', onMessage);
       socket.off('group:message_updated', onMessageUpdated);
@@ -495,6 +631,7 @@ function GroupsPage() {
     navigate,
     fetchGroups,
     refreshActiveGroupDetails,
+    resyncActiveGroup,
     handleUpsertMessage,
     handleMessageUpdated,
     handleMessageDeleted,
@@ -506,6 +643,10 @@ function GroupsPage() {
   // Join/leave socket room and load all active group data whenever routeGroupId changes
   useEffect(() => {
     clearTypingTimers();
+
+    if (!routeGroupId || pendingSelfRemovalGroupIdRef.current !== routeGroupId) {
+      pendingSelfRemovalGroupIdRef.current = null;
+    }
 
     if (!routeGroupId) {
       setActiveGroup(null);
@@ -539,11 +680,17 @@ function GroupsPage() {
     if (socket && socket.connected) {
       socket.emit('group:join', { groupId: routeGroupId }, (ack) => {
         if (
-          loadSeqRef.current === seq &&
-          ack?.ok &&
-          Array.isArray(ack.onlineUserIds)
+          loadSeqRef.current !== seq ||
+          pendingSelfRemovalGroupIdRef.current === routeGroupId
         ) {
-          setOnlineUserIds(ack.onlineUserIds);
+          return;
+        }
+        if (ack?.ok) {
+          if (Array.isArray(ack.onlineUserIds)) {
+            setOnlineUserIds(ack.onlineUserIds);
+          }
+        } else {
+          refreshActiveGroupDetails(routeGroupId, { handleRemoval: true });
         }
       });
     }
@@ -563,7 +710,12 @@ function GroupsPage() {
           setOnlineUserIds((prev) => (prev.length > 0 ? prev : details.onlineUserIds));
         }
       } catch (err) {
-        if (loadSeqRef.current !== seq) return;
+        if (
+          loadSeqRef.current !== seq ||
+          pendingSelfRemovalGroupIdRef.current === routeGroupId
+        ) {
+          return;
+        }
         const status = err?.response?.status;
         if (status === 403 || status === 404) {
           toast.error(
@@ -607,6 +759,14 @@ function GroupsPage() {
         setBookings(Array.isArray(bookingRes.value?.data) ? bookingRes.value.data : []);
       }
       setIsLoadingBookings(false);
+
+      if (
+        msgRes.status === 'rejected' ||
+        docRes.status === 'rejected' ||
+        bookingRes.status === 'rejected'
+      ) {
+        toast.error(t('groups.toasts.loadGroupError'));
+      }
     };
 
     loadAll();
@@ -617,10 +777,10 @@ function GroupsPage() {
         currentSocket.emit('group:leave', { groupId: routeGroupId });
       }
     };
-  }, [routeGroupId, t, navigate, fetchGroups, clearTypingTimers]);
+  }, [routeGroupId, t, navigate, fetchGroups, refreshActiveGroupDetails, clearTypingTimers]);
 
   const handleLoadOlderMessages = useCallback(async () => {
-    if (!routeGroupId || !nextCursor || isLoadingOlder) return;
+    if (!routeGroupId || !nextCursor || isLoadingOlder) return false;
     const seq = loadSeqRef.current;
     setIsLoadingOlder(true);
     try {
@@ -628,17 +788,23 @@ function GroupsPage() {
         cursor: nextCursor,
         limit: 50,
       });
-      if (loadSeqRef.current !== seq) return;
+      if (loadSeqRef.current !== seq) return false;
       const older = Array.isArray(res?.data) ? res.data : [];
-      setMessages((prev) => {
-        const seen = new Set(prev.map((m) => m.id));
-        const uniqueOlder = older.filter((m) => !seen.has(m.id));
-        return [...uniqueOlder, ...prev];
-      });
+      const seen = new Set(messagesRef.current.map((m) => m.id));
+      const uniqueOlder = older.filter((m) => !seen.has(m.id));
+      if (uniqueOlder.length > 0) {
+        setMessages((prev) => {
+          const prevSeen = new Set(prev.map((m) => m.id));
+          const toPrepend = older.filter((m) => !prevSeen.has(m.id));
+          return toPrepend.length > 0 ? [...toPrepend, ...prev] : prev;
+        });
+      }
       setNextCursor(res?.nextCursor || null);
       setHasMore(Boolean(res?.hasMore));
+      return uniqueOlder.length > 0;
     } catch (err) {
       toast.error(err?.response?.data?.message || t('groups.toasts.loadGroupError'));
+      return false;
     } finally {
       if (loadSeqRef.current === seq) {
         setIsLoadingOlder(false);
@@ -677,16 +843,20 @@ function GroupsPage() {
 
   const handleConfirmDeleteGroup = async () => {
     if (!activeGroup?.id || isDeletingGroup) return;
+    const deletedId = activeGroup.id;
+    pendingSelfRemovalGroupIdRef.current = deletedId;
     setIsDeletingGroup(true);
     try {
-      const deletedId = activeGroup.id;
       await groupService.deleteGroup(deletedId);
+      loadSeqRef.current += 1;
+      activeGroupIdRef.current = null;
       toast.success(t('groups.toasts.deleteSuccess'));
       setIsDeleteOpen(false);
       setActiveGroup(null);
       setGroups((prev) => prev.filter((g) => g.id !== deletedId));
       navigate('/groups', { replace: true });
     } catch (err) {
+      pendingSelfRemovalGroupIdRef.current = null;
       toast.error(err?.response?.data?.message || t('groups.toasts.deleteError'));
     } finally {
       setIsDeletingGroup(false);
@@ -695,30 +865,25 @@ function GroupsPage() {
 
   const handleConfirmLeaveGroup = async () => {
     if (!activeGroup?.id || !user?.id || isLeavingGroup) return;
+    const leftId = activeGroup.id;
+    pendingSelfRemovalGroupIdRef.current = leftId;
     setIsLeavingGroup(true);
     try {
-      const leftId = activeGroup.id;
       await groupService.removeMember(leftId, user.id);
+      loadSeqRef.current += 1;
+      activeGroupIdRef.current = null;
       toast.success(t('groups.toasts.leaveGroupSuccess'));
       setIsLeaveOpen(false);
       setActiveGroup(null);
       setGroups((prev) => prev.filter((g) => g.id !== leftId));
       navigate('/groups', { replace: true });
     } catch (err) {
+      pendingSelfRemovalGroupIdRef.current = null;
       toast.error(err?.response?.data?.message || t('groups.toasts.removeMemberError'));
     } finally {
       setIsLeavingGroup(false);
     }
   };
-
-  const handleLeftFromMembersTab = useCallback(
-    (leftId) => {
-      setActiveGroup(null);
-      setGroups((prev) => prev.filter((g) => g.id !== leftId));
-      navigate('/groups', { replace: true });
-    },
-    [navigate]
-  );
 
   const filteredGroups = useMemo(() => {
     const q = groupSearch.trim().toLowerCase();
@@ -1048,7 +1213,7 @@ function GroupsPage() {
                     refreshActiveGroupDetails(activeGroup.id, { handleRemoval: true });
                     fetchGroups({ silent: true });
                   }}
-                  onLeftGroup={handleLeftFromMembersTab}
+                  onRequestLeave={() => setIsLeaveOpen(true)}
                 />
               )}
             </div>

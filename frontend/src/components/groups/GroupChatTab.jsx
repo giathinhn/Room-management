@@ -166,7 +166,6 @@ function GroupChatTab({
   const prevGroupIdRef = useRef(groupId);
   const prevScrollSnapshotRef = useRef(null);
   const shouldScrollBottomRef = useRef(true);
-  const prevMessageCountRef = useRef(0);
   const prevLastMessageIdRef = useRef(null);
 
   // Reset draft & typing when switching groups
@@ -181,11 +180,11 @@ function GroupChatTab({
         typingTimeoutRef.current = null;
       }
       prevGroupIdRef.current = groupId;
+      prevScrollSnapshotRef.current = null;
       setDraft('');
       setPinnedExpanded(false);
       setPendingDeleteMsg(null);
       shouldScrollBottomRef.current = true;
-      prevMessageCountRef.current = 0;
       prevLastMessageIdRef.current = null;
     }
   }, [groupId, onTypingChange]);
@@ -208,15 +207,23 @@ function GroupChatTab({
     const feed = feedRef.current;
     if (!feed) return;
 
+    const firstMsg = messages[0];
+    const firstMsgId = firstMsg?.id || null;
     const lastMsg = messages[messages.length - 1];
     const lastMsgId = lastMsg?.id || null;
+    const snapshot = prevScrollSnapshotRef.current;
 
-    if (prevScrollSnapshotRef.current && messages.length > prevMessageCountRef.current) {
-      const { scrollHeight, scrollTop } = prevScrollSnapshotRef.current;
+    if (
+      snapshot &&
+      snapshot.groupId === groupId &&
+      firstMsgId &&
+      firstMsgId !== snapshot.firstMessageId
+    ) {
       prevScrollSnapshotRef.current = null;
       requestAnimationFrame(() => {
-        if (feedRef.current) {
-          feedRef.current.scrollTop = feedRef.current.scrollHeight - scrollHeight + scrollTop;
+        if (feedRef.current && prevGroupIdRef.current === snapshot.groupId) {
+          feedRef.current.scrollTop =
+            feedRef.current.scrollHeight - snapshot.scrollHeight + snapshot.scrollTop;
         }
       });
     } else if (
@@ -230,9 +237,8 @@ function GroupChatTab({
       });
     }
 
-    prevMessageCountRef.current = messages.length;
     prevLastMessageIdRef.current = lastMsgId;
-  }, [messages, currentUserId]);
+  }, [messages, currentUserId, groupId]);
 
   const handleFeedScroll = () => {
     const feed = feedRef.current;
@@ -241,15 +247,23 @@ function GroupChatTab({
     shouldScrollBottomRef.current = distanceFromBottom < 140;
   };
 
-  const handleLoadOlderClick = () => {
+  const handleLoadOlderClick = async () => {
+    if (isLoadingOlder) return;
     const feed = feedRef.current;
-    if (feed) {
+    const firstMessageId = messages[0]?.id || null;
+    const activeId = groupId;
+    if (feed && firstMessageId) {
       prevScrollSnapshotRef.current = {
+        groupId: activeId,
+        firstMessageId,
         scrollHeight: feed.scrollHeight,
         scrollTop: feed.scrollTop,
       };
     }
-    onLoadOlder?.();
+    const didPrepend = await onLoadOlder?.();
+    if (!didPrepend && prevScrollSnapshotRef.current?.groupId === activeId) {
+      prevScrollSnapshotRef.current = null;
+    }
   };
 
   const emitTypingStop = () => {
