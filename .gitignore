@@ -11,3 +11,6 @@ report.md
 picture/
 *.pptx
 report_latex/
+
+# Superpowers SDD scratch workspace
+.superpowers/
