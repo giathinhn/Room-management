@@ -102,6 +102,31 @@ class PresenceTracker {
   }
 
   /**
+   * Remove all socket entries for a user from a specific group.
+   * @param {string} groupId
+   * @param {string} userId
+   * @returns {boolean} true if the user was present and removed
+   */
+  removeUser(groupId, userId) {
+    const groupMap = this.groups.get(groupId);
+    if (!groupMap || !groupMap.delete(userId)) return false;
+
+    if (groupMap.size === 0) {
+      this.groups.delete(groupId);
+    }
+    return true;
+  }
+
+  /**
+   * Remove all tracked presence entries for a group.
+   * @param {string} groupId
+   * @returns {boolean} true if the group existed and was removed
+   */
+  removeGroup(groupId) {
+    return this.groups.delete(groupId);
+  }
+
+  /**
    * List distinct online user IDs in a group.
    * @param {string} groupId
    * @returns {string[]}
@@ -396,6 +421,42 @@ function emitToUser(userId, event, payload) {
 }
 
 /**
+ * Force all connected sockets for a user to leave a group room, remove them
+ * from presence tracking, and broadcast updated presence if they were online.
+ * @param {string} groupId
+ * @param {string} userId
+ */
+function evictUserFromGroup(groupId, userId) {
+  if (!isValidGroupId(groupId) || typeof userId !== 'string' || !userId.trim()) return;
+  const cleanGroupId = groupId.trim();
+  const cleanUserId = userId.trim();
+
+  const wasOnline = presenceTracker.removeUser(cleanGroupId, cleanUserId);
+
+  if (ioInstance) {
+    ioInstance.in(`user:${cleanUserId}`).socketsLeave(`group:${cleanGroupId}`);
+    if (wasOnline) {
+      broadcastPresence(cleanGroupId);
+    }
+  }
+}
+
+/**
+ * Force all connected sockets to leave a deleted group room and clear its presence.
+ * @param {string} groupId
+ */
+function evictAllFromGroup(groupId) {
+  if (!isValidGroupId(groupId)) return;
+  const cleanGroupId = groupId.trim();
+
+  presenceTracker.removeGroup(cleanGroupId);
+
+  if (ioInstance) {
+    ioInstance.in(`group:${cleanGroupId}`).socketsLeave(`group:${cleanGroupId}`);
+  }
+}
+
+/**
  * Get the list of distinct user IDs currently online in a group.
  * @param {string} groupId
  * @returns {string[]}
@@ -409,6 +470,8 @@ module.exports = {
   getIO,
   emitToGroup,
   emitToUser,
+  evictUserFromGroup,
+  evictAllFromGroup,
   getOnlineUserIds,
   PresenceTracker,
 };

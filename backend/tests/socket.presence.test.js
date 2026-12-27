@@ -141,6 +141,9 @@ async function runTests() {
     if (token === 'valid-alice') {
       return { id: 'userA', email: 'alice@example.com', role: 'user' };
     }
+    if (token === 'valid-bob') {
+      return { id: 'userB', email: 'bob@example.com', role: 'user' };
+    }
     if (token === 'valid-inactive') {
       return { id: 'userInactive', email: 'inactive@example.com', role: 'user' };
     }
@@ -163,6 +166,8 @@ async function runTests() {
       getIO,
       emitToGroup,
       emitToUser,
+      evictUserFromGroup,
+      evictAllFromGroup,
       getOnlineUserIds,
     } = socketMod;
 
@@ -217,6 +222,21 @@ async function runTests() {
     const affectedAfterTabB = tracker.removeSocket('tabB');
     assert.deepStrictEqual(affectedAfterTabB, ['group2']);
     assert.strictEqual(tracker.groups.size, 0);
+
+    // PresenceTracker removeUser & removeGroup
+    tracker.add('groupA', 'user1', 's1');
+    tracker.add('groupA', 'user1', 's2');
+    tracker.add('groupA', 'user2', 's3');
+    tracker.add('groupB', 'user1', 's4');
+    assert.strictEqual(tracker.removeUser('groupA', 'user1'), true);
+    assert.strictEqual(tracker.removeUser('groupA', 'user1'), false);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('groupA'), ['user2']);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('groupB'), ['user1']);
+    assert.strictEqual(tracker.removeGroup('groupA'), true);
+    assert.strictEqual(tracker.removeGroup('groupA'), false);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('groupA'), []);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('groupB'), ['user1']);
+    tracker.clear();
 
     // ─── 2. Auth middleware tests ────────────────────────────────────────────
     assert.strictEqual(getIO(), null);
@@ -551,6 +571,104 @@ async function runTests() {
     state.findUniqueOverride = null;
     EventEmitter.prototype.emit.call(raceSocket, 'disconnect');
     assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+
+    // ─── 5. Room eviction helpers (evictUserFromGroup / evictAllFromGroup) ────
+    const socketsLeaveCalls = [];
+    const originalIn = io.in.bind(io);
+    io.in = (sourceRoom) => {
+      const target = originalIn(sourceRoom);
+      return {
+        ...target,
+        socketsLeave: (roomToLeave) => {
+          socketsLeaveCalls.push({ sourceRoom, roomToLeave });
+          return target.socketsLeave(roomToLeave);
+        },
+      };
+    };
+
+    state.users.set('userB', {
+      id: 'userB',
+      fullName: 'Bob Tran',
+      email: 'bob@example.com',
+      role: 'user',
+      avatar: null,
+      isActive: true,
+    });
+    state.memberships.set('group1:userB', {
+      id: 'gm2',
+      groupId: 'group1',
+      userId: 'userB',
+      role: 'member',
+    });
+    state.memberships.set('group2:userA', {
+      id: 'gm3',
+      groupId: 'group2',
+      userId: 'userA',
+      role: 'member',
+    });
+
+    const evictAlice1 = createFakeSocket({ id: 'evict-a1', token: 'valid-alice' });
+    const evictAlice2 = createFakeSocket({ id: 'evict-a2', token: 'valid-alice' });
+    const evictBob = createFakeSocket({ id: 'evict-b1', token: 'valid-bob' });
+    assert.strictEqual(await runMiddlewares(io, evictAlice1), null);
+    assert.strictEqual(await runMiddlewares(io, evictAlice2), null);
+    assert.strictEqual(await runMiddlewares(io, evictBob), null);
+    triggerConnection(io, evictAlice1);
+    triggerConnection(io, evictAlice2);
+    triggerConnection(io, evictBob);
+
+    EventEmitter.prototype.emit.call(evictAlice1, 'group:join', { groupId: 'group1' });
+    EventEmitter.prototype.emit.call(evictAlice2, 'group:join', { groupId: 'group1' });
+    EventEmitter.prototype.emit.call(evictAlice1, 'group:join', { groupId: 'group2' });
+    EventEmitter.prototype.emit.call(evictBob, 'group:join', { groupId: 'group1' });
+    await flushAsync();
+    assert.deepStrictEqual(getOnlineUserIds('group1').sort(), ['userA', 'userB']);
+    assert.deepStrictEqual(getOnlineUserIds('group2'), ['userA']);
+
+    // Evict userA from group1 -> removes presence, leaves room, broadcasts updated presence, keeps group2
+    emittedToRooms.length = 0;
+    socketsLeaveCalls.length = 0;
+    evictUserFromGroup('group1', 'userA');
+    assert.deepStrictEqual(socketsLeaveCalls, [
+      { sourceRoom: 'user:userA', roomToLeave: 'group:group1' },
+    ]);
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userB']);
+    assert.deepStrictEqual(getOnlineUserIds('group2'), ['userA']);
+    assert.deepStrictEqual(emittedToRooms, [
+      {
+        room: 'group:group1',
+        event: 'group:presence',
+        payload: { groupId: 'group1', onlineUserIds: ['userB'] },
+      },
+    ]);
+
+    // Evicting an already-offline user still invokes socketsLeave without redundant presence broadcast
+    emittedToRooms.length = 0;
+    socketsLeaveCalls.length = 0;
+    evictUserFromGroup('group1', 'userA');
+    assert.deepStrictEqual(socketsLeaveCalls, [
+      { sourceRoom: 'user:userA', roomToLeave: 'group:group1' },
+    ]);
+    assert.strictEqual(emittedToRooms.length, 0);
+
+    // Invalid inputs are safe no-ops
+    socketsLeaveCalls.length = 0;
+    evictUserFromGroup('   ', 'userA');
+    evictUserFromGroup('group1', '');
+    evictAllFromGroup('');
+    assert.strictEqual(socketsLeaveCalls.length, 0);
+
+    // Evict all from group1 -> clears presence for group1 only and calls socketsLeave on group room
+    evictAllFromGroup('group1');
+    assert.deepStrictEqual(socketsLeaveCalls, [
+      { sourceRoom: 'group:group1', roomToLeave: 'group:group1' },
+    ]);
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.deepStrictEqual(getOnlineUserIds('group2'), ['userA']);
+
+    EventEmitter.prototype.emit.call(evictAlice1, 'disconnect');
+    EventEmitter.prototype.emit.call(evictAlice2, 'disconnect');
+    EventEmitter.prototype.emit.call(evictBob, 'disconnect');
 
     console.log('PASS: socket.presence.test.js');
   } finally {

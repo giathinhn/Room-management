@@ -1,15 +1,30 @@
 const fs = require('fs');
 const path = require('path');
+const prisma = require('../config/database');
 const groupRepository = require('../repositories/group.repository');
 const notificationService = require('./notification.service');
 const emailService = require('./email.service');
-const { emitToGroup, emitToUser, getOnlineUserIds } = require('../config/socket');
+const {
+  emitToGroup,
+  emitToUser,
+  evictUserFromGroup,
+  evictAllFromGroup,
+  getOnlineUserIds,
+} = require('../config/socket');
 const { GROUP_DOCS_DIR } = require('../middlewares/upload.middleware');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RESOLVED_GROUP_DOCS_DIR = path.resolve(GROUP_DOCS_DIR);
+const MEMBER_USER_SELECT = {
+  id: true,
+  fullName: true,
+  email: true,
+  avatar: true,
+  department: true,
+  role: true,
+};
 
 /**
  * Validate a UUID string and throw 400 ApiError if malformed.
@@ -285,7 +300,16 @@ const groupService = {
     if (payload.description !== undefined) updateData.description = payload.description;
 
     if (Object.keys(updateData).length === 0) {
-      return groupRepository.findByIdWithDetails(validGroupId);
+      const group = await groupRepository.findByIdWithDetails(validGroupId);
+      if (!group) {
+        throw ApiError.notFound('Group not found');
+      }
+      return {
+        ...group,
+        currentUserRole: membership.role,
+        pinnedMessages: (group.pinnedMessages || []).map(sanitizeMessage),
+        onlineUserIds: getOnlineUserIds(validGroupId),
+      };
     }
 
     const updated = await groupRepository.updateGroup(validGroupId, updateData);
@@ -318,6 +342,7 @@ const groupService = {
       groupId: validGroupId,
       deleted: true,
     });
+    evictAllFromGroup(validGroupId);
 
     return { groupId: validGroupId, deleted: true };
   },
@@ -365,7 +390,8 @@ const groupService = {
   },
 
   /**
-   * Update a member's role (group owner only). Prevents demoting the sole remaining owner.
+   * Update a member's role (group owner only). Runs atomically inside a transaction
+   * with a row lock on the group to prevent concurrent demotion of the sole owner.
    * @param {string} groupId
    * @param {string} callerId
    * @param {string} targetUserId
@@ -375,39 +401,68 @@ const groupService = {
     const validGroupId = assertUuid(groupId, 'groupId');
     const validTargetUserId = assertUuid(targetUserId, 'userId');
 
-    const callerMembership = await this.ensureMember(validGroupId, callerId);
-    if (callerMembership.role !== 'owner') {
-      throw ApiError.forbidden('Only group owners can change member roles');
-    }
-
-    const targetMembership = await groupRepository.findMembership(validGroupId, validTargetUserId);
-    if (!targetMembership) {
-      throw ApiError.notFound('Member not found in this group');
-    }
-
-    if (targetMembership.role === 'owner' && role === 'member') {
-      const members = await groupRepository.getMembers(validGroupId);
-      const ownerCount = members.filter((m) => m.role === 'owner').length;
-      if (ownerCount <= 1) {
-        throw ApiError.badRequest(
-          'Cannot demote the sole owner of the group. Promote another member first.'
-        );
+    const updated = await prisma.$transaction(async (tx) => {
+      const lockedGroups = await tx.$queryRaw`
+        SELECT id FROM groups WHERE id = ${validGroupId} FOR UPDATE
+      `;
+      if (!lockedGroups || lockedGroups.length === 0) {
+        throw ApiError.notFound('Group not found');
       }
-    }
 
-    if (targetMembership.role === role) {
-      return targetMembership;
-    }
+      const members = await tx.groupMember.findMany({
+        where: { groupId: validGroupId },
+        orderBy: { joinedAt: 'asc' },
+        include: { user: { select: MEMBER_USER_SELECT } },
+      });
 
-    const updated = await groupRepository.updateMemberRole(validGroupId, validTargetUserId, role);
-    emitToGroup(validGroupId, 'group:members_updated', { groupId: validGroupId });
-    return updated;
+      const callerMembership = members.find((m) => m.userId === callerId);
+      if (!callerMembership) {
+        throw ApiError.forbidden('You are not a member of this group');
+      }
+      if (callerMembership.role !== 'owner') {
+        throw ApiError.forbidden('Only group owners can change member roles');
+      }
+
+      const targetMembership = members.find((m) => m.userId === validTargetUserId);
+      if (!targetMembership) {
+        throw ApiError.notFound('Member not found in this group');
+      }
+
+      if (targetMembership.role === 'owner' && role === 'member') {
+        const ownerCount = members.filter((m) => m.role === 'owner').length;
+        if (ownerCount <= 1) {
+          throw ApiError.badRequest(
+            'Cannot demote the sole owner of the group. Promote another member first.'
+          );
+        }
+      }
+
+      if (targetMembership.role === role) {
+        return { record: targetMembership, changed: false };
+      }
+
+      const nextRecord = await tx.groupMember.update({
+        where: {
+          groupId_userId: { groupId: validGroupId, userId: validTargetUserId },
+        },
+        data: { role },
+        include: { user: { select: MEMBER_USER_SELECT } },
+      });
+      return { record: nextRecord, changed: true };
+    });
+
+    if (updated.changed) {
+      emitToGroup(validGroupId, 'group:members_updated', { groupId: validGroupId });
+    }
+    return updated.record;
   },
 
   /**
    * Remove a member from a group (owner removing others, or any member leaving).
-   * - If removing the last member: delete group and unlink stored documents.
+   * Runs atomically inside a transaction with a row lock on the group:
+   * - If removing the last member: delete group and unlink stored documents after commit.
    * - If removing the sole owner while others remain: promote earliest-joined member to owner first.
+   * Also evicts removed user socket(s) (or all sockets on group delete) from the Socket.IO room.
    * @param {string} groupId
    * @param {string} callerId
    * @param {string} targetUserId
@@ -416,21 +471,75 @@ const groupService = {
     const validGroupId = assertUuid(groupId, 'groupId');
     const validTargetUserId = assertUuid(targetUserId, 'userId');
 
-    const callerMembership = await this.ensureMember(validGroupId, callerId);
-    if (validTargetUserId !== callerId && callerMembership.role !== 'owner') {
-      throw ApiError.forbidden('Only group owners can remove other members');
-    }
+    const txResult = await prisma.$transaction(async (tx) => {
+      const lockedGroups = await tx.$queryRaw`
+        SELECT id FROM groups WHERE id = ${validGroupId} FOR UPDATE
+      `;
+      if (!lockedGroups || lockedGroups.length === 0) {
+        throw ApiError.notFound('Group not found');
+      }
 
-    const members = await groupRepository.getMembers(validGroupId);
-    const targetMembership = members.find((m) => m.userId === validTargetUserId);
-    if (!targetMembership) {
-      throw ApiError.notFound('Member not found in this group');
-    }
+      const members = await tx.groupMember.findMany({
+        where: { groupId: validGroupId },
+        orderBy: { joinedAt: 'asc' },
+      });
 
-    if (members.length <= 1) {
-      const documents = await groupRepository.getDocuments(validGroupId);
-      await groupRepository.deleteGroup(validGroupId);
-      await unlinkStoredFiles(documents);
+      const callerMembership = members.find((m) => m.userId === callerId);
+      if (!callerMembership) {
+        throw ApiError.forbidden('You are not a member of this group');
+      }
+      if (validTargetUserId !== callerId && callerMembership.role !== 'owner') {
+        throw ApiError.forbidden('Only group owners can remove other members');
+      }
+
+      const targetMembership = members.find((m) => m.userId === validTargetUserId);
+      if (!targetMembership) {
+        throw ApiError.notFound('Member not found in this group');
+      }
+
+      if (members.length <= 1) {
+        const documentsToUnlink = await tx.groupDocument.findMany({
+          where: { groupId: validGroupId },
+          select: { storedName: true },
+        });
+        await tx.group.delete({ where: { id: validGroupId } });
+        return {
+          deleted: true,
+          promotedUserId: null,
+          documentsToUnlink,
+        };
+      }
+
+      let promotedUserId = null;
+      const remainingMembers = members.filter((m) => m.userId !== validTargetUserId);
+      const hasRemainingOwner = remainingMembers.some((m) => m.role === 'owner');
+
+      if (!hasRemainingOwner) {
+        const nextOwner = remainingMembers[0];
+        await tx.groupMember.update({
+          where: {
+            groupId_userId: { groupId: validGroupId, userId: nextOwner.userId },
+          },
+          data: { role: 'owner' },
+        });
+        promotedUserId = nextOwner.userId;
+      }
+
+      await tx.groupMember.delete({
+        where: {
+          groupId_userId: { groupId: validGroupId, userId: validTargetUserId },
+        },
+      });
+
+      return {
+        deleted: false,
+        promotedUserId,
+        documentsToUnlink: [],
+      };
+    });
+
+    if (txResult.deleted) {
+      await unlinkStoredFiles(txResult.documentsToUnlink);
       emitToGroup(validGroupId, 'group:members_updated', {
         groupId: validGroupId,
         deleted: true,
@@ -439,35 +548,18 @@ const groupService = {
         groupId: validGroupId,
         deleted: true,
       });
-      return {
-        groupId: validGroupId,
-        deleted: true,
-        removedUserId: validTargetUserId,
-        promotedUserId: null,
-      };
+      evictAllFromGroup(validGroupId);
+    } else {
+      evictUserFromGroup(validGroupId, validTargetUserId);
+      emitToGroup(validGroupId, 'group:members_updated', { groupId: validGroupId });
+      emitToUser(validTargetUserId, 'group:members_updated', { groupId: validGroupId });
     }
-
-    let promotedUserId = null;
-    const remainingMembers = members.filter((m) => m.userId !== validTargetUserId);
-    const hasRemainingOwner = remainingMembers.some((m) => m.role === 'owner');
-
-    if (!hasRemainingOwner) {
-      // getMembers() returns rows ordered by joinedAt asc
-      const nextOwner = remainingMembers[0];
-      await groupRepository.updateMemberRole(validGroupId, nextOwner.userId, 'owner');
-      promotedUserId = nextOwner.userId;
-    }
-
-    await groupRepository.removeMember(validGroupId, validTargetUserId);
-
-    emitToGroup(validGroupId, 'group:members_updated', { groupId: validGroupId });
-    emitToUser(validTargetUserId, 'group:members_updated', { groupId: validGroupId });
 
     return {
       groupId: validGroupId,
-      deleted: false,
+      deleted: txResult.deleted,
       removedUserId: validTargetUserId,
-      promotedUserId,
+      promotedUserId: txResult.promotedUserId,
     };
   },
 

@@ -288,6 +288,31 @@ async function run() {
     assert.strictEqual(listedDocs.length, 1);
     assert.strictEqual(listedDocs[0].storedName, undefined);
 
+    // Regression: pinned file message + empty updateGroup MUST NOT leak storedName
+    const pinnedFileMsg = await groupService.togglePinMessage(
+      group.id,
+      user2.id,
+      uploadResult.message.id
+    );
+    assert.strictEqual(pinnedFileMsg.isPinned, true);
+    assert.strictEqual(pinnedFileMsg.document.storedName, undefined);
+
+    const emptyUpdateResult = await groupService.updateGroup(group.id, user1.id, {});
+    assert.ok(Array.isArray(emptyUpdateResult.pinnedMessages));
+    assert.strictEqual(emptyUpdateResult.pinnedMessages.length, 1);
+    assert.strictEqual(
+      emptyUpdateResult.pinnedMessages[0].document.storedName,
+      undefined,
+      'Empty updateGroup must strip storedName from pinnedMessages[].document'
+    );
+    assert.strictEqual(
+      JSON.stringify(emptyUpdateResult).includes(docFile.filename),
+      false,
+      'Empty updateGroup response JSON must not leak stored disk filename'
+    );
+    assert.ok(Array.isArray(emptyUpdateResult.onlineUserIds));
+    await groupService.togglePinMessage(group.id, user2.id, uploadResult.message.id);
+
     // Upload cleanup on error (invalid groupId)
     const orphanFile = createTempDocFile('orphan content');
     tempDiskPaths.push(orphanFile.fullPath);
@@ -546,19 +571,78 @@ async function run() {
       createdBookingIds.length = 0;
     }
 
-    // 6. Sole owner (user1) leaves -> user2 auto-promoted to owner
-    assert.strictEqual(fs.existsSync(docFile.fullPath), true);
-    const leaveOwnerResult = await groupService.removeMember(group.id, user1.id, user1.id);
-    assert.strictEqual(leaveOwnerResult.deleted, false);
-    assert.strictEqual(leaveOwnerResult.promotedUserId, user2.id);
+    // 6. Concurrent transactional owner demotion (FOR UPDATE row lock prevents zero-owner group)
+    // 6a. Mutual demotion: loser sees fresh caller role='member' and fails with 403
+    await groupService.updateMemberRole(group.id, user1.id, user2.id, 'owner');
+    const mutualDemoteResults = await Promise.allSettled([
+      groupService.updateMemberRole(group.id, user1.id, user2.id, 'member'),
+      groupService.updateMemberRole(group.id, user2.id, user1.id, 'member'),
+    ]);
+    assert.strictEqual(mutualDemoteResults.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.strictEqual(mutualDemoteResults.filter((r) => r.status === 'rejected').length, 1);
+    assert.strictEqual(
+      mutualDemoteResults.find((r) => r.status === 'rejected').reason?.statusCode,
+      403
+    );
 
-    const user2Membership = await prisma.groupMember.findUnique({
-      where: { groupId_userId: { groupId: group.id, userId: user2.id } },
+    const membersAfterMutual = await prisma.groupMember.findMany({
+      where: { groupId: group.id },
     });
-    assert.strictEqual(user2Membership?.role, 'owner', 'Expected user2 auto-promoted to owner');
+    assert.strictEqual(membersAfterMutual.filter((m) => m.role === 'owner').length, 1);
 
-    // 7. Last member (user2) leaves -> group deleted cleanly + disk file unlinked
-    const leaveLastResult = await groupService.removeMember(group.id, user2.id, user2.id);
+    // 6b. Simultaneous self-demotion: loser sees ownerCount === 1 and fails with 400
+    const soleOwnerNow = membersAfterMutual.find((m) => m.role === 'owner');
+    const otherMemberNow = membersAfterMutual.find((m) => m.role !== 'owner');
+    await groupService.updateMemberRole(
+      group.id,
+      soleOwnerNow.userId,
+      otherMemberNow.userId,
+      'owner'
+    );
+    const selfDemoteResults = await Promise.allSettled([
+      groupService.updateMemberRole(group.id, user1.id, user1.id, 'member'),
+      groupService.updateMemberRole(group.id, user2.id, user2.id, 'member'),
+    ]);
+    assert.strictEqual(selfDemoteResults.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.strictEqual(selfDemoteResults.filter((r) => r.status === 'rejected').length, 1);
+    assert.strictEqual(
+      selfDemoteResults.find((r) => r.status === 'rejected').reason?.statusCode,
+      400
+    );
+
+    const membersAfterDemoteRace = await prisma.groupMember.findMany({
+      where: { groupId: group.id },
+    });
+    assert.strictEqual(
+      membersAfterDemoteRace.filter((m) => m.role === 'owner').length,
+      1,
+      'Group must retain exactly 1 owner after concurrent demotion races'
+    );
+
+    // 7. Sole owner leaves -> remaining member auto-promoted to owner;
+    //    last member leaves -> group deleted cleanly + disk file unlinked.
+    assert.strictEqual(fs.existsSync(docFile.fullPath), true);
+    const currentOwner = membersAfterDemoteRace.find((m) => m.role === 'owner');
+    const currentMember = membersAfterDemoteRace.find((m) => m.role !== 'owner');
+    const leaveOwnerResult = await groupService.removeMember(
+      group.id,
+      currentOwner.userId,
+      currentOwner.userId
+    );
+    assert.strictEqual(leaveOwnerResult.deleted, false);
+    assert.strictEqual(leaveOwnerResult.promotedUserId, currentMember.userId);
+
+    const promotedMembership = await prisma.groupMember.findUnique({
+      where: { groupId_userId: { groupId: group.id, userId: currentMember.userId } },
+    });
+    assert.strictEqual(promotedMembership?.role, 'owner', 'Expected remaining member auto-promoted to owner');
+
+    // Last member leaves -> group deleted cleanly + disk file unlinked
+    const leaveLastResult = await groupService.removeMember(
+      group.id,
+      currentMember.userId,
+      currentMember.userId
+    );
     assert.strictEqual(leaveLastResult.deleted, true);
 
     const deletedGroup = await prisma.group.findUnique({ where: { id: group.id } });
@@ -568,6 +652,39 @@ async function run() {
       false,
       'Expected stored document file unlinked on group deletion'
     );
+
+    // 8. Concurrent simultaneous last-member leaves (FOR UPDATE serializes cleanly, no orphans)
+    const raceGroup = await groupService.createGroup(user1.id, {
+      name: `Task4 Concurrent Leave ${Date.now()}`,
+    });
+    createdGroupIds.push(raceGroup.id);
+    await groupService.addMembers(raceGroup.id, user1.id, [user2.id]);
+    const raceDisk = createTempDocFile('concurrent leave cleanup');
+    tempDiskPaths.push(raceDisk.fullPath);
+    await groupService.uploadDocument(
+      raceGroup.id,
+      user1.id,
+      {
+        originalname: 'race.txt',
+        filename: raceDisk.filename,
+        mimetype: 'text/plain',
+        size: raceDisk.size,
+      },
+      { postToChat: false }
+    );
+
+    const leaveRaceResults = await Promise.all([
+      groupService.removeMember(raceGroup.id, user1.id, user1.id),
+      groupService.removeMember(raceGroup.id, user2.id, user2.id),
+    ]);
+    const deletedCount = leaveRaceResults.filter((r) => r.deleted === true).length;
+    assert.strictEqual(deletedCount, 1, 'Exactly one concurrent last-member leave must delete the group');
+    assert.strictEqual(
+      await prisma.group.findUnique({ where: { id: raceGroup.id } }),
+      null,
+      'Race group must be deleted cleanly'
+    );
+    assert.strictEqual(fs.existsSync(raceDisk.fullPath), false, 'Race group doc file must be unlinked');
 
     // Admin deletes otherGroup -> cleans up otherDisk too
     const adminDelete = await groupService.deleteGroup(otherGroup.id, admin);
