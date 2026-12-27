@@ -320,6 +320,159 @@ test('group.repository.getMessages returns chronological order with cursor metad
   }
 });
 
+test('group.repository.findByIdWithDetails includes upcomingBookingsCount', async () => {
+  const repoPath = path.resolve(__dirname, '../src/repositories/group.repository.js');
+  const dbPath = path.resolve(__dirname, '../src/config/database.js');
+  const originalRepo = require.cache[repoPath];
+  const originalDb = require.cache[dbPath];
+
+  let bookingCountArgs = null;
+  const mockPrisma = {
+    group: {
+      findUnique: async ({ where }) => {
+        if (where.id === 'missing') return null;
+        return {
+          id: where.id,
+          name: 'Product Team',
+          messages: [{ id: 'p1', isPinned: true, content: 'Pinned note' }],
+          _count: { members: 3, documents: 2, bookings: 5 },
+        };
+      },
+    },
+    booking: {
+      count: async (args) => {
+        bookingCountArgs = args;
+        return 3;
+      },
+    },
+  };
+
+  try {
+    delete require.cache[repoPath];
+    require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: mockPrisma };
+    const mockedRepo = require(repoPath);
+
+    const before = new Date();
+    const result = await mockedRepo.findByIdWithDetails(SAMPLE_UUID_1);
+    const after = new Date();
+
+    assert.strictEqual(result.id, SAMPLE_UUID_1);
+    assert.strictEqual(result.upcomingBookingsCount, 3);
+    assert.strictEqual(result.pinnedMessages.length, 1);
+    assert.strictEqual(result.messages, undefined);
+    assert.strictEqual(bookingCountArgs.where.groupId, SAMPLE_UUID_1);
+    assert.deepStrictEqual(bookingCountArgs.where.status, { in: ['pending', 'approved'] });
+    assert.ok(bookingCountArgs.where.endTime.gt instanceof Date);
+    assert.ok(bookingCountArgs.where.endTime.gt >= before);
+    assert.ok(bookingCountArgs.where.endTime.gt <= after);
+
+    const missing = await mockedRepo.findByIdWithDetails('missing');
+    assert.strictEqual(missing, null);
+  } finally {
+    if (originalRepo) require.cache[repoPath] = originalRepo;
+    else delete require.cache[repoPath];
+    if (originalDb) require.cache[dbPath] = originalDb;
+    else delete require.cache[dbPath];
+  }
+});
+
+test('group.repository.addMembers filters active users and returns newly addedUserIds', async () => {
+  const repoPath = path.resolve(__dirname, '../src/repositories/group.repository.js');
+  const dbPath = path.resolve(__dirname, '../src/config/database.js');
+  const originalRepo = require.cache[repoPath];
+  const originalDb = require.cache[dbPath];
+
+  const userInactive = '44444444-4444-4444-8444-444444444444';
+  const userMissing = '55555555-5555-4555-8555-555555555555';
+
+  let userQueryArgs = null;
+  let existingQueryArgs = null;
+  let createManyArgs = null;
+
+  const mockTx = {
+    user: {
+      findMany: async (args) => {
+        userQueryArgs = args;
+        // Only SAMPLE_UUID_1 (already member) and SAMPLE_UUID_2 (new) are active & exist
+        return [{ id: SAMPLE_UUID_1 }, { id: SAMPLE_UUID_2 }];
+      },
+    },
+    groupMember: {
+      findMany: async (args) => {
+        existingQueryArgs = args;
+        return [{ userId: SAMPLE_UUID_1 }];
+      },
+      createMany: async (args) => {
+        createManyArgs = args;
+        return { count: args.data.length };
+      },
+    },
+  };
+
+  const mockPrisma = {
+    $transaction: async (fn) => fn(mockTx),
+  };
+
+  try {
+    delete require.cache[repoPath];
+    require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: mockPrisma };
+    const mockedRepo = require(repoPath);
+
+    const emptyResult = await mockedRepo.addMembers(SAMPLE_UUID_3, []);
+    assert.deepStrictEqual(emptyResult, { addedUserIds: [], count: 0 });
+    assert.strictEqual(userQueryArgs, null);
+
+    const result = await mockedRepo.addMembers(SAMPLE_UUID_3, [
+      SAMPLE_UUID_1,
+      SAMPLE_UUID_2,
+      SAMPLE_UUID_2,
+      userInactive,
+      userMissing,
+      '',
+    ]);
+
+    assert.deepStrictEqual(userQueryArgs.where.id.in, [
+      SAMPLE_UUID_1,
+      SAMPLE_UUID_2,
+      userInactive,
+      userMissing,
+    ]);
+    assert.strictEqual(userQueryArgs.where.isActive, true);
+    assert.deepStrictEqual(existingQueryArgs.where, {
+      groupId: SAMPLE_UUID_3,
+      userId: { in: [SAMPLE_UUID_1, SAMPLE_UUID_2] },
+    });
+    assert.deepStrictEqual(createManyArgs, {
+      data: [{ groupId: SAMPLE_UUID_3, userId: SAMPLE_UUID_2, role: 'member' }],
+      skipDuplicates: true,
+    });
+    assert.deepStrictEqual(result, {
+      addedUserIds: [SAMPLE_UUID_2],
+      count: 1,
+    });
+
+    // When all active candidates are already members, skip createMany
+    createManyArgs = null;
+    mockTx.user.findMany = async () => [{ id: SAMPLE_UUID_1 }];
+    const noopResult = await mockedRepo.addMembers(SAMPLE_UUID_3, [SAMPLE_UUID_1]);
+    assert.deepStrictEqual(noopResult, { addedUserIds: [], count: 0 });
+    assert.strictEqual(createManyArgs, null);
+
+    // When no candidates are active/existing, skip existing lookup and createMany
+    existingQueryArgs = null;
+    mockTx.user.findMany = async () => [];
+    const inactiveResult = await mockedRepo.addMembers(SAMPLE_UUID_3, [userInactive, userMissing]);
+    assert.deepStrictEqual(inactiveResult, { addedUserIds: [], count: 0 });
+    assert.strictEqual(existingQueryArgs, null);
+    assert.strictEqual(createManyArgs, null);
+  } finally {
+    if (originalRepo) require.cache[repoPath] = originalRepo;
+    else delete require.cache[repoPath];
+    if (originalDb) require.cache[dbPath] = originalDb;
+    else delete require.cache[dbPath];
+  }
+});
+
 // ── Test Runner ──────────────────────────────────────────────────────────────
 
 async function run() {

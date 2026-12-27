@@ -119,30 +119,39 @@ const groupRepository = {
    * @param {string} groupId
    */
   async findByIdWithDetails(groupId) {
-    const group = await prisma.group.findUnique({
-      where: { id: groupId },
-      include: {
-        creator: { select: USER_SELECT },
-        members: {
-          orderBy: [{ role: 'asc' }, { joinedAt: 'asc' }],
-          include: {
-            user: { select: USER_SELECT },
+    const [group, upcomingBookingsCount] = await Promise.all([
+      prisma.group.findUnique({
+        where: { id: groupId },
+        include: {
+          creator: { select: USER_SELECT },
+          members: {
+            orderBy: [{ role: 'asc' }, { joinedAt: 'asc' }],
+            include: {
+              user: { select: USER_SELECT },
+            },
+          },
+          messages: {
+            where: { isPinned: true },
+            orderBy: { createdAt: 'desc' },
+            include: MESSAGE_INCLUDE,
+          },
+          _count: {
+            select: {
+              members: true,
+              documents: true,
+              bookings: true,
+            },
           },
         },
-        messages: {
-          where: { isPinned: true },
-          orderBy: { createdAt: 'desc' },
-          include: MESSAGE_INCLUDE,
+      }),
+      prisma.booking.count({
+        where: {
+          groupId,
+          status: { in: ['pending', 'approved'] },
+          endTime: { gt: new Date() },
         },
-        _count: {
-          select: {
-            members: true,
-            documents: true,
-            bookings: true,
-          },
-        },
-      },
-    });
+      }),
+    ]);
 
     if (!group) return null;
 
@@ -150,6 +159,7 @@ const groupRepository = {
     return {
       ...rest,
       pinnedMessages: messages,
+      upcomingBookingsCount,
     };
   },
 
@@ -272,19 +282,54 @@ const groupRepository = {
   },
 
   /**
-   * Add users to a group as members (skipping duplicates).
+   * Add active existing users to a group as members (deduplicating and skipping existing members).
+   * Returns newly added user IDs alongside the inserted count.
    * @param {string} groupId
    * @param {string[]} userIds
+   * @returns {Promise<{ addedUserIds: string[], count: number }>}
    */
   async addMembers(groupId, userIds) {
-    const uniqueIds = Array.from(new Set(userIds));
-    return prisma.groupMember.createMany({
-      data: uniqueIds.map((userId) => ({
-        groupId,
-        userId,
-        role: 'member',
-      })),
-      skipDuplicates: true,
+    const uniqueIds = Array.from(new Set((userIds || []).filter(Boolean)));
+    if (uniqueIds.length === 0) {
+      return { addedUserIds: [], count: 0 };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      const activeUsers = await tx.user.findMany({
+        where: {
+          id: { in: uniqueIds },
+          isActive: true,
+        },
+        select: { id: true },
+      });
+      const activeIds = activeUsers.map((u) => u.id);
+      if (activeIds.length === 0) {
+        return { addedUserIds: [], count: 0 };
+      }
+
+      const existingMembers = await tx.groupMember.findMany({
+        where: {
+          groupId,
+          userId: { in: activeIds },
+        },
+        select: { userId: true },
+      });
+      const existingIdSet = new Set(existingMembers.map((m) => m.userId));
+      const addedUserIds = activeIds.filter((id) => !existingIdSet.has(id));
+      if (addedUserIds.length === 0) {
+        return { addedUserIds: [], count: 0 };
+      }
+
+      const result = await tx.groupMember.createMany({
+        data: addedUserIds.map((userId) => ({
+          groupId,
+          userId,
+          role: 'member',
+        })),
+        skipDuplicates: true,
+      });
+
+      return { addedUserIds, count: result.count };
     });
   },
 
