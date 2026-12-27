@@ -18,7 +18,7 @@ app.use(
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/uploads/avatars', express.static(path.join(__dirname, '../uploads/avatars')));
 
 // ─── Swagger UI ─────────────────────────────────────────────────────────────
 const swaggerUi = require('swagger-ui-express');

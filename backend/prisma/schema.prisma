@@ -38,6 +38,19 @@ enum NotificationType {
   booking_cancelled
   booking_reminder
   new_booking_pending
+  group_meeting_created
+  group_added
+}
+
+enum GroupRole {
+  owner
+  member
+}
+
+enum GroupMessageType {
+  text
+  file
+  system
 }
 
 // ─── Models ──────────────────────────────────────────────────────────────────
@@ -65,6 +78,10 @@ model User {
   chatMessages      ChatMessage[]
   favoriteRooms     Room[]            @relation("UserFavoriteRooms")
   settings          UserSettings?
+  createdGroups     Group[]           @relation("GroupCreator")
+  groupMemberships  GroupMember[]
+  groupMessages     GroupMessage[]
+  groupDocuments    GroupDocument[]
 
   @@map("users")
 }
@@ -108,6 +125,7 @@ model Booking {
   approvedAt      DateTime?     @map("approved_at")
   rejectionReason String?       @map("rejection_reason") @db.Text
   recurringId     String?       @map("recurring_id")
+  groupId         String?       @map("group_id")
   reminderSent    Boolean       @default(false) @map("reminder_sent")
   checkedIn           Boolean       @default(false) @map("checked_in")
   checkInTime         DateTime?     @map("check_in_time")
@@ -121,8 +139,10 @@ model Booking {
   user      User              @relation("UserBookings", fields: [userId], references: [id])
   approver  User?             @relation("ApprovedBookings", fields: [approvedBy], references: [id])
   recurring RecurringBooking? @relation(fields: [recurringId], references: [id])
+  group     Group?            @relation(fields: [groupId], references: [id], onDelete: SetNull)
   comments      BookingComment[]
   notifications Notification[]
+  groupMessages GroupMessage[]
 
   @@map("bookings")
 }
@@ -131,6 +151,7 @@ model RecurringBooking {
   id        String    @id @default(uuid())
   userId    String    @map("user_id")
   roomId    String    @map("room_id")
+  groupId   String?   @map("group_id")
   frequency Frequency
   startDate DateTime  @map("start_date") @db.Date
   endDate   DateTime  @map("end_date") @db.Date
@@ -140,6 +161,7 @@ model RecurringBooking {
 
   user     User      @relation(fields: [userId], references: [id])
   room     Room      @relation(fields: [roomId], references: [id])
+  group    Group?    @relation(fields: [groupId], references: [id], onDelete: SetNull)
   bookings Booking[]
 
   @@map("recurring_bookings")
@@ -272,6 +294,77 @@ model FloorSetting {
 
   @@unique([building, floor])
   @@map("floor_settings")
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String   @db.VarChar(100)
+  description String?  @db.Text
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  creator           User               @relation("GroupCreator", fields: [createdById], references: [id])
+  members           GroupMember[]
+  messages          GroupMessage[]
+  documents         GroupDocument[]
+  bookings          Booking[]
+  recurringBookings RecurringBooking[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id         String    @id @default(uuid())
+  groupId    String    @map("group_id")
+  userId     String    @map("user_id")
+  role       GroupRole @default(member)
+  joinedAt   DateTime  @default(now()) @map("joined_at")
+  lastReadAt DateTime  @default(now()) @map("last_read_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model GroupDocument {
+  id           String   @id @default(uuid())
+  groupId      String   @map("group_id")
+  uploadedById String   @map("uploaded_by_id")
+  originalName String   @map("original_name") @db.VarChar(255)
+  storedName   String   @map("stored_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(120)
+  sizeBytes    Int      @map("size_bytes")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  group      Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  uploadedBy User           @relation(fields: [uploadedById], references: [id])
+  messages   GroupMessage[]
+
+  @@index([groupId, createdAt])
+  @@map("group_documents")
+}
+
+model GroupMessage {
+  id         String           @id @default(uuid())
+  groupId    String           @map("group_id")
+  senderId   String           @map("sender_id")
+  type       GroupMessageType @default(text)
+  content    String           @db.Text
+  documentId String?          @map("document_id")
+  bookingId  String?          @map("booking_id")
+  isPinned   Boolean          @default(false) @map("is_pinned")
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  group    Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender   User           @relation(fields: [senderId], references: [id])
+  document GroupDocument? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  booking  Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, createdAt])
+  @@map("group_messages")
 }
 
 
