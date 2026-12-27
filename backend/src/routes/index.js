@@ -76,5 +76,8 @@ router.use('/templates', require('./template.routes'));
 // ─── AI Chatbot (Plan 16) ─────────────────────────────────────────────────────
 router.use('/ai', require('./ai.routes'));
 
+// ─── Meeting Groups & Collaboration ──────────────────────────────────────────
+router.use('/groups', require('./group.routes'));
+
 module.exports = router;
 
