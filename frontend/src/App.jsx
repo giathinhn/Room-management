@@ -25,6 +25,7 @@ import FloorMapPage from './pages/FloorMapPage';
 import QuickBookPage from './pages/QuickBookPage';
 import RoomQRPrintPage from './pages/RoomQRPrintPage';
 import SettingsPage from './pages/SettingsPage';
+import GroupsPage from './pages/GroupsPage';
 
 import './App.css';
 
@@ -56,6 +57,8 @@ function App() {
               <Route path="/notifications"      element={<NotificationsPage />} />
               <Route path="/templates"          element={<TemplatesPage />} />
               <Route path="/floor-map"          element={<FloorMapPage />} />
+              <Route path="/groups"             element={<GroupsPage />} />
+              <Route path="/groups/:groupId"    element={<GroupsPage />} />
               <Route path="/settings"           element={<SettingsPage />} />
             </Route>
           </Route>

@@ -66,6 +66,12 @@ const NAV_ITEMS = [
     roles: ['admin', 'approver', 'user'],
   },
   {
+    key: 'groups',
+    icon: <FiUsers />,
+    to: '/groups',
+    roles: ['admin', 'approver', 'user'],
+  },
+  {
     key: 'manageUsers',
     icon: <FiUsers />,
     to: '/admin/users',
