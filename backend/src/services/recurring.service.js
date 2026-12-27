@@ -265,6 +265,36 @@ const recurringService = {
       data: { status: 'cancelled' },
     });
 
+    if (recurring.groupId && count > 0) {
+      const firstActiveBooking =
+        (recurring.bookings || []).find(
+          (b) => b.status === 'pending' || b.status === 'approved'
+        ) ||
+        recurring.bookings?.[0] ||
+        null;
+
+      const representativeBooking = {
+        id: firstActiveBooking?.id || null,
+        userId: recurring.userId,
+        title: firstActiveBooking?.title || 'Cuộc họp định kỳ',
+        room: firstActiveBooking?.room || recurring.room || null,
+        user: recurring.user || null,
+        startTime: firstActiveBooking?.startTime || recurring.startTime,
+        endTime: firstActiveBooking?.endTime || recurring.endTime,
+      };
+
+      groupService
+        .notifyGroupBookingEvent(
+          recurring.groupId,
+          requestingUser.id,
+          representativeBooking,
+          'cancelled'
+        )
+        .catch((err) =>
+          logger.error('[RecurringService] Failed to notify group on cancelAll:', err.message)
+        );
+    }
+
     // Broadcast change so calendars and lists on other clients reload automatically
     sseManager.broadcast({ event: 'bookings_changed', data: { recurringId, action: 'cancel' } });
 

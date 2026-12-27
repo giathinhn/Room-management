@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FiSearch, FiX, FiCheck, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
-import groupService from '../../services/group.service';
+import groupService, { getApiErrorMessage } from '../../services/group.service';
 import { useAuth } from '../../context/AuthContext';
 
 const resolveAvatarUrl = (avatar) => {
@@ -162,9 +162,10 @@ function CreateGroupModal({ isOpen, onClose, onSaved, mode = 'create', initialGr
       }
       onClose?.();
     } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        t(isEdit ? 'groups.toasts.updateError' : 'groups.toasts.createError');
+      const message = getApiErrorMessage(
+        err,
+        t(isEdit ? 'groups.toasts.updateError' : 'groups.toasts.createError')
+      );
       toast.error(message);
     } finally {
       setIsSubmitting(false);

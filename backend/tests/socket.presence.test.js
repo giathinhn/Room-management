@@ -670,6 +670,84 @@ async function runTests() {
     EventEmitter.prototype.emit.call(evictAlice2, 'disconnect');
     EventEmitter.prototype.emit.call(evictBob, 'disconnect');
 
+    // ─── 6. Async group:join vs. eviction race tests ─────────────────────────
+    const evictRaceSocket = createFakeSocket({ id: 'alice-evict-race', token: 'valid-alice' });
+    assert.strictEqual(await runMiddlewares(io, evictRaceSocket), null);
+    triggerConnection(io, evictRaceSocket);
+
+    // Case A: evictUserFromGroup runs while group:join awaits verifyMembership
+    const deferredEvictUser = createDeferred();
+    state.findUniqueOverride = () => deferredEvictUser.promise;
+    emittedToRooms.length = 0;
+    evictRaceSocket.emitted = [];
+
+    let evictUserJoinAck = null;
+    EventEmitter.prototype.emit.call(
+      evictRaceSocket,
+      'group:join',
+      { groupId: 'group1' },
+      (res) => {
+        evictUserJoinAck = res;
+      }
+    );
+    evictUserFromGroup('group1', 'userA');
+    deferredEvictUser.resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+
+    assert.deepStrictEqual(evictUserJoinAck, {
+      ok: false,
+      error: 'Not a member of this group',
+    });
+    assert.strictEqual(evictRaceSocket.joinedRooms.has('group:group1'), false);
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.strictEqual(emittedToRooms.length, 0);
+
+    // Case B: evictAllFromGroup runs while group:join awaits verifyMembership
+    const deferredEvictAll = createDeferred();
+    state.findUniqueOverride = () => deferredEvictAll.promise;
+    emittedToRooms.length = 0;
+    evictRaceSocket.emitted = [];
+
+    let evictAllJoinAck = null;
+    EventEmitter.prototype.emit.call(
+      evictRaceSocket,
+      'group:join',
+      { groupId: 'group1' },
+      (res) => {
+        evictAllJoinAck = res;
+      }
+    );
+    evictAllFromGroup('group1');
+    deferredEvictAll.resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+
+    assert.deepStrictEqual(evictAllJoinAck, {
+      ok: false,
+      error: 'Not a member of this group',
+    });
+    assert.strictEqual(evictRaceSocket.joinedRooms.has('group:group1'), false);
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.strictEqual(emittedToRooms.length, 0);
+
+    // Case C: a new group:join started after eviction completes succeeds normally
+    state.findUniqueOverride = null;
+    let rejoinAfterEvictAck = null;
+    EventEmitter.prototype.emit.call(
+      evictRaceSocket,
+      'group:join',
+      { groupId: 'group1' },
+      (res) => {
+        rejoinAfterEvictAck = res;
+      }
+    );
+    await flushAsync();
+    assert.deepStrictEqual(rejoinAfterEvictAck, { ok: true, onlineUserIds: ['userA'] });
+    assert.ok(evictRaceSocket.joinedRooms.has('group:group1'));
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+
+    EventEmitter.prototype.emit.call(evictRaceSocket, 'disconnect');
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+
     console.log('PASS: socket.presence.test.js');
   } finally {
     if (io) {

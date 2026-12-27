@@ -13,7 +13,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
-import groupService from '../../services/group.service';
+import groupService, { getApiErrorMessage } from '../../services/group.service';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_FILE_TYPES =
@@ -113,7 +113,7 @@ function GroupDocumentsTab({
         onUploaded?.(res.data.document, res.data.message || null);
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.uploadError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.uploadError')));
     } finally {
       setIsUploading(false);
     }
@@ -140,7 +140,7 @@ function GroupDocumentsTab({
       setPendingDeleteDoc(null);
       toast.success(t('groups.toasts.deleteDocSuccess'));
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.deleteDocError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.deleteDocError')));
     } finally {
       setIsDeleting(false);
     }

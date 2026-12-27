@@ -515,6 +515,26 @@ async function run() {
     );
     assert.ok(recSysMsg.content.includes('Task5 Recurring Group Sync'));
 
+    const cancelRecResult = await recurringService.cancelAll(recResult.recurring.id, {
+      id: user1.id,
+      role: 'user',
+    });
+    assert.strictEqual(cancelRecResult.cancelledCount, 1);
+
+    const recCancelNotif = await waitFor(
+      () =>
+        prisma.notification.findFirst({
+          where: {
+            userId: user2.id,
+            bookingId: recResult.bookings[0].id,
+            type: 'booking_cancelled',
+          },
+        }),
+      { label: 'booking_cancelled notification for user2 after recurringService.cancelAll' }
+    );
+    assert.ok(recCancelNotif);
+    assert.ok(recCancelNotif.title.includes('Task5 Recurring Group Sync'));
+
     console.log('ALL_BOOKING_GROUPS_TESTS_PASSED');
   } finally {
     emailService.sendNewBookingNotification = origSendNew;

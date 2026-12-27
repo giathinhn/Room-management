@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FiSearch, FiX, FiCheck, FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
-import groupService from '../../services/group.service';
+import groupService, { getApiErrorMessage } from '../../services/group.service';
 
 const resolveAvatarUrl = (avatar) => {
   if (!avatar) return null;
@@ -103,7 +103,7 @@ function AddMembersModal({ isOpen, groupId, onClose, onAdded }) {
       onAdded?.(res?.data || null);
       onClose?.();
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.addMembersError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.addMembersError')));
     } finally {
       setIsSubmitting(false);
     }

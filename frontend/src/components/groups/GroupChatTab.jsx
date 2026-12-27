@@ -21,7 +21,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
-import groupService from '../../services/group.service';
+import groupService, { getApiErrorMessage } from '../../services/group.service';
 import { translateRoom } from '../../utils/roomTranslate';
 
 const MAX_MESSAGE_LENGTH = 2000;
@@ -318,7 +318,7 @@ function GroupChatTab({
         onMessageSent?.(res.data);
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.sendMessageError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.sendMessageError')));
     } finally {
       setIsSending(false);
     }
@@ -353,7 +353,7 @@ function GroupChatTab({
         onMessageSent?.(res.data.message);
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.uploadError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.uploadError')));
     } finally {
       setIsUploading(false);
     }
@@ -382,7 +382,7 @@ function GroupChatTab({
         );
       }
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.pinError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.pinError')));
     }
   };
 
@@ -395,7 +395,7 @@ function GroupChatTab({
       setPendingDeleteMsg(null);
       toast.success(t('groups.toasts.deleteMessageSuccess'));
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.deleteMessageError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.deleteMessageError')));
     } finally {
       setIsDeletingMsg(false);
     }

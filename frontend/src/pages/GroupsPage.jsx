@@ -15,7 +15,7 @@ import {
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
-import groupService from '../services/group.service';
+import groupService, { getApiErrorMessage } from '../services/group.service';
 import { connectSocket, getSocket } from '../services/socket.service';
 import Modal from '../components/common/Modal';
 import CreateGroupModal from '../components/groups/CreateGroupModal';
@@ -229,7 +229,7 @@ function GroupsPage() {
         );
       } catch (err) {
         if (!silent) {
-          toast.error(err?.response?.data?.message || t('groups.toasts.loadGroupsError'));
+          toast.error(getApiErrorMessage(err, t('groups.toasts.loadGroupsError')));
         }
       } finally {
         if (!silent) setIsLoadingGroups(false);
@@ -727,7 +727,7 @@ function GroupsPage() {
           navigate('/groups', { replace: true });
           return;
         }
-        toast.error(err?.response?.data?.message || t('groups.toasts.loadGroupError'));
+        toast.error(getApiErrorMessage(err, t('groups.toasts.loadGroupError')));
       } finally {
         if (loadSeqRef.current === seq) {
           setIsLoadingGroup(false);
@@ -803,7 +803,7 @@ function GroupsPage() {
       setHasMore(Boolean(res?.hasMore));
       return uniqueOlder.length > 0;
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.loadGroupError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.loadGroupError')));
       return false;
     } finally {
       if (loadSeqRef.current === seq) {
@@ -857,7 +857,7 @@ function GroupsPage() {
       navigate('/groups', { replace: true });
     } catch (err) {
       pendingSelfRemovalGroupIdRef.current = null;
-      toast.error(err?.response?.data?.message || t('groups.toasts.deleteError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.deleteError')));
     } finally {
       setIsDeletingGroup(false);
     }
@@ -879,7 +879,7 @@ function GroupsPage() {
       navigate('/groups', { replace: true });
     } catch (err) {
       pendingSelfRemovalGroupIdRef.current = null;
-      toast.error(err?.response?.data?.message || t('groups.toasts.removeMemberError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.removeMemberError')));
     } finally {
       setIsLeavingGroup(false);
     }

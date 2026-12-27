@@ -1,6 +1,17 @@
 import api from './api';
 
 /**
+ * Extract a server error message from an Axios error, supporting the standard
+ * `{ success: false, error: { code, message } }` envelope and legacy `{ message }`.
+ * @param {unknown} err
+ * @param {string} fallback
+ * @returns {string}
+ */
+export function getApiErrorMessage(err, fallback) {
+  return err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
+}
+
+/**
  * Group API service — wraps all /api/groups endpoints for Meeting Groups.
  */
 const groupService = {
@@ -208,7 +219,7 @@ const groupService = {
       if (anchor.parentNode) {
         anchor.parentNode.removeChild(anchor);
       }
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     }
   },
 

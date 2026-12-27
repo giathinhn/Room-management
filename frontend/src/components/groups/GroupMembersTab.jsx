@@ -4,7 +4,7 @@ import { FiUserPlus, FiUserMinus, FiLogOut, FiArrowUp, FiArrowDown } from 'react
 import toast from 'react-hot-toast';
 import Modal from '../common/Modal';
 import AddMembersModal from './AddMembersModal';
-import groupService from '../../services/group.service';
+import groupService, { getApiErrorMessage } from '../../services/group.service';
 
 const resolveAvatarUrl = (avatar) => {
   if (!avatar) return null;
@@ -58,7 +58,7 @@ function GroupMembersTab({
       toast.success(t('groups.toasts.roleUpdated'));
       onMembersChanged?.();
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.roleUpdateError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.roleUpdateError')));
     } finally {
       setBusyUserId(null);
     }
@@ -73,7 +73,7 @@ function GroupMembersTab({
       setPendingRemove(null);
       onMembersChanged?.();
     } catch (err) {
-      toast.error(err?.response?.data?.message || t('groups.toasts.removeMemberError'));
+      toast.error(getApiErrorMessage(err, t('groups.toasts.removeMemberError')));
     } finally {
       setBusyUserId(null);
     }

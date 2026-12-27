@@ -146,6 +146,30 @@ class PresenceTracker {
 
 let ioInstance = null;
 const presenceTracker = new PresenceTracker();
+let evictionEpoch = 0;
+const groupEvictionEpoch = new Map();
+const userGroupEvictionEpoch = new Map();
+
+function resetEvictionState() {
+  evictionEpoch = 0;
+  groupEvictionEpoch.clear();
+  userGroupEvictionEpoch.clear();
+}
+
+function getGroupEvictionEpoch(groupId) {
+  return groupEvictionEpoch.get(groupId) || 0;
+}
+
+function getUserGroupEvictionEpoch(groupId, userId) {
+  return userGroupEvictionEpoch.get(`${groupId}:${userId}`) || 0;
+}
+
+function wasEvictedSince(groupId, userId, preGroupEpoch, preUserEpoch) {
+  return (
+    getGroupEvictionEpoch(groupId) !== preGroupEpoch ||
+    getUserGroupEvictionEpoch(groupId, userId) !== preUserEpoch
+  );
+}
 
 function isValidGroupId(groupId) {
   return typeof groupId === 'string' && groupId.trim().length > 0;
@@ -183,6 +207,7 @@ function broadcastPresence(groupId) {
  */
 function initSocket(httpServer) {
   presenceTracker.clear();
+  resetEvictionState();
 
   ioInstance = new Server(httpServer, {
     cors: {
@@ -262,12 +287,26 @@ function initSocket(httpServer) {
 
       const groupId = rawGroupId.trim();
       const joinSeq = nextGroupOpSeq(groupId);
+      const preGroupEvictionEpoch = getGroupEvictionEpoch(groupId);
+      const preUserEvictionEpoch = getUserGroupEvictionEpoch(groupId, socket.user.id);
       try {
         const isMember = await verifyMembership(groupId, socket.user.id);
         if (socket.disconnected || groupOpSeq.get(groupId) !== joinSeq) {
           if (typeof cb === 'function') {
             cb({ ok: false, error: 'Join superseded' });
           }
+          return;
+        }
+
+        if (
+          wasEvictedSince(
+            groupId,
+            socket.user.id,
+            preGroupEvictionEpoch,
+            preUserEvictionEpoch
+          )
+        ) {
+          rejectEvent(socket, cb, 'Not a member of this group', 'FORBIDDEN');
           return;
         }
 
@@ -291,7 +330,18 @@ function initSocket(httpServer) {
       } catch (err) {
         logger.error('[Socket] group:join error:', err.message);
         if (!socket.disconnected && groupOpSeq.get(groupId) === joinSeq) {
-          rejectEvent(socket, cb, 'Failed to join group', 'INTERNAL_ERROR');
+          if (
+            wasEvictedSince(
+              groupId,
+              socket.user.id,
+              preGroupEvictionEpoch,
+              preUserEvictionEpoch
+            )
+          ) {
+            rejectEvent(socket, cb, 'Not a member of this group', 'FORBIDDEN');
+          } else {
+            rejectEvent(socket, cb, 'Failed to join group', 'INTERNAL_ERROR');
+          }
         } else if (typeof cb === 'function') {
           cb({ ok: false, error: 'Join superseded' });
         }
@@ -431,6 +481,7 @@ function evictUserFromGroup(groupId, userId) {
   const cleanGroupId = groupId.trim();
   const cleanUserId = userId.trim();
 
+  userGroupEvictionEpoch.set(`${cleanGroupId}:${cleanUserId}`, ++evictionEpoch);
   const wasOnline = presenceTracker.removeUser(cleanGroupId, cleanUserId);
 
   if (ioInstance) {
@@ -449,6 +500,7 @@ function evictAllFromGroup(groupId) {
   if (!isValidGroupId(groupId)) return;
   const cleanGroupId = groupId.trim();
 
+  groupEvictionEpoch.set(cleanGroupId, ++evictionEpoch);
   presenceTracker.removeGroup(cleanGroupId);
 
   if (ioInstance) {
