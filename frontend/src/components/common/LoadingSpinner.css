@@ -26,7 +26,7 @@
 
 /* Colors */
 .spinner--accent {
-  border-color: rgba(99, 102, 241, 0.2);
+  border-color: rgba(15, 98, 254, 0.2);
   border-top-color: var(--color-primary);
 }
 

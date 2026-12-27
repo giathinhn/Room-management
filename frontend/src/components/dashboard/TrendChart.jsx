@@ -27,10 +27,10 @@ const TrendChart = ({ data = [], granularity = 'week', loading = false }) => {
   const { t, i18n } = useTranslation();
 
   const lines = [
-    { key: 'total',    color: '#6366f1', label: t('dashboard.trends.total') },
-    { key: 'approved', color: '#10b981', label: t('dashboard.trends.approved') },
-    { key: 'rejected', color: '#ef4444', label: t('dashboard.trends.rejected') },
-    { key: 'pending',  color: '#f59e0b', label: t('dashboard.trends.pending') },
+    { key: 'total',    color: '#0f62fe', label: t('dashboard.trends.total') },
+    { key: 'approved', color: '#059669', label: t('dashboard.trends.approved') },
+    { key: 'rejected', color: '#dc2626', label: t('dashboard.trends.rejected') },
+    { key: 'pending',  color: '#d97706', label: t('dashboard.trends.pending') },
   ];
 
   const CustomTooltip = ({ active, payload, label }) => {

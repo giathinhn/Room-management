@@ -20,14 +20,14 @@
 }
 
 .notif-bell__btn:hover {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
   border-color: var(--color-primary-light);
   color: var(--color-primary);
   transform: scale(1.05);
 }
 
 .notif-bell__btn--active {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(15, 98, 254, 0.12);
   border-color: var(--color-primary-light);
   color: var(--color-primary);
 }

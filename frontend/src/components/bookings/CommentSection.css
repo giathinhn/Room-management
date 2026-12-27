@@ -24,7 +24,7 @@
   align-items: center;
   gap: var(--spacing-sm);
   padding: var(--spacing-lg) var(--spacing-xl);
-  background: rgba(99, 102, 241, 0.04);
+  background: rgba(15, 98, 254, 0.04);
 }
 
 .comment-section__icon {
@@ -76,7 +76,7 @@
 .comment-section__input-wrapper {
   padding: var(--spacing-md) var(--spacing-xl) var(--spacing-lg);
   border-top: 1px solid var(--color-border);
-  background: rgba(99, 102, 241, 0.02);
+  background: rgba(15, 98, 254, 0.02);
 }
 
 /* ── CommentItem ─────────────────────────────────────────────────────────────── */
@@ -89,14 +89,14 @@
 }
 
 .comment-item:hover {
-  background: rgba(99, 102, 241, 0.03);
+  background: rgba(15, 98, 254, 0.03);
 }
 
 .comment-item__avatar {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary, #818cf8));
+  background: linear-gradient(135deg, var(--color-primary), var(--color-secondary, #3b82f6));
   color: #fff;
   font-size: var(--font-size-sm);
   font-weight: 700;
@@ -145,7 +145,7 @@
 }
 
 .comment-item__badge--user {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(15, 98, 254, 0.12);
   color: var(--color-primary);
 }
 
@@ -183,10 +183,10 @@
 
 .comment-item__btn--edit {
   color: var(--color-primary);
-  border-color: rgba(99, 102, 241, 0.3);
+  border-color: rgba(15, 98, 254, 0.3);
 }
 .comment-item__btn--edit:hover {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
 }
 
 .comment-item__btn--delete {
@@ -244,7 +244,7 @@
 .comment-item__edit-textarea:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.15);
 }
 
 .comment-item__edit-actions {
@@ -284,7 +284,7 @@
 .comment-input__textarea:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.15);
 }
 
 .comment-input__textarea--error {
@@ -326,9 +326,9 @@
 }
 
 .comment-input__submit:hover:not(:disabled) {
-  background: var(--color-primary-dark, #4f46e5);
+  background: var(--color-primary-dark, #0043ce);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.3);
 }
 
 .comment-input__submit:disabled {
@@ -341,7 +341,7 @@
 .spinner-sm {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(99, 102, 241, 0.2);
+  border: 2px solid rgba(15, 98, 254, 0.2);
   border-top-color: var(--color-primary);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;

@@ -22,7 +22,7 @@
 }
 
 .floor-selector__tab:hover {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
   border-color: var(--color-primary-light);
   color: var(--color-primary-light);
   transform: translateY(-1px);
@@ -32,7 +32,7 @@
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   border-color: var(--color-primary);
   color: #fff !important;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.25);
 }
 
 .floor-selector__icon {

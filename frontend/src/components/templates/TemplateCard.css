@@ -89,7 +89,7 @@
 .tpl-card__btn--use {
   background: var(--fc-button-bg);
   color: var(--fc-button-text);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  border: 1px solid rgba(15, 98, 254, 0.25);
   flex: 1;
 }
 
@@ -97,7 +97,7 @@
   background: var(--color-primary);
   color: #fff;
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.2);
 }
 
 .tpl-card__btn--edit {

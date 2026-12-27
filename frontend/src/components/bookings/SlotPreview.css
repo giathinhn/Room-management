@@ -188,7 +188,7 @@
   align-items: center;
   gap: var(--spacing-xs);
   padding: 10px 20px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  background: linear-gradient(135deg, #0f62fe, #2563eb);
   border: none;
   border-radius: var(--radius-md);
   color: #fff;
@@ -201,8 +201,8 @@
 }
 
 .slot-preview__confirm-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
-  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
+  background: linear-gradient(135deg, #0043ce, #0353e9);
+  box-shadow: 0 4px 20px rgba(15, 98, 254, 0.4);
   transform: translateY(-1px);
 }
 

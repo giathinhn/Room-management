@@ -68,7 +68,7 @@ function RoomQRPrintPage() {
         <div className="qr-print-page__header">
           <div className="qr-print-page__logo">
             <svg width="36" height="36" viewBox="0 0 28 28" fill="none">
-              <rect width="28" height="28" rx="8" fill="#6366f1" />
+              <rect width="28" height="28" rx="7" fill="#0f62fe" />
               <path d="M7 10h14M7 14h10M7 18h6" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
             </svg>
             <span className="qr-print-page__logo-text">RoomBook</span>

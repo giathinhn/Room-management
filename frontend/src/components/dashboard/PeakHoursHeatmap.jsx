@@ -19,27 +19,26 @@ function getCellStyle(count, maxCount) {
   let r, g, b, a;
   if (ratio < 0.33) {
     const t = ratio / 0.33;
-    r = Math.round(99 + t * (245 - 99));
-    g = Math.round(102 + t * (158 - 102));
-    b = Math.round(241 + t * (11 - 241));
-    a = 0.15 + t * 0.45;
+    r = Math.round(15 + t * (217 - 15));
+    g = Math.round(98 + t * (119 - 98));
+    b = Math.round(254 + t * (6 - 254));
+    a = 0.14 + t * 0.36;
   } else if (ratio < 0.66) {
     const t = (ratio - 0.33) / 0.33;
-    r = Math.round(245 + t * (234 - 245));
-    g = Math.round(158 + t * (88 - 158));
-    b = Math.round(11 + t * (12 - 11));
-    a = 0.6 + t * 0.2;
+    r = Math.round(217 + t * (234 - 217));
+    g = Math.round(119 + t * (88 - 119));
+    b = Math.round(6 + t * (12 - 6));
+    a = 0.5 + t * 0.25;
   } else {
     const t = (ratio - 0.66) / 0.34;
-    r = Math.round(234 + t * (239 - 234));
-    g = Math.round(88 + t * (68 - 88));
-    b = Math.round(12 + t * (68 - 12));
-    a = 0.8 + t * 0.2;
+    r = Math.round(234 + t * (220 - 234));
+    g = Math.round(88 + t * (38 - 88));
+    b = Math.round(12 + t * (38 - 12));
+    a = 0.75 + t * 0.2;
   }
 
   return {
     background: `rgba(${r},${g},${b},${a})`,
-    boxShadow: ratio > 0.5 ? `0 0 6px rgba(${r},${g},${b},0.5)` : 'none',
   };
 }
 

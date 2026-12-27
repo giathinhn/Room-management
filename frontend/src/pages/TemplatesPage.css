@@ -83,12 +83,12 @@
   display: inline-flex;
   align-items: center;
   padding: 3px 10px;
-  background: rgba(99, 102, 241, 0.15);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: rgba(15, 98, 254, 0.15);
+  border: 1px solid rgba(15, 98, 254, 0.25);
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
-  color: #a5b4fc;
+  color: #60a5fa;
   letter-spacing: 0.04em;
 }
 
@@ -97,7 +97,7 @@
   align-items: center;
   gap: 6px;
   padding: 9px 18px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  background: linear-gradient(135deg, #0f62fe, #2563eb);
   border: none;
   border-radius: var(--radius-md);
   color: #fff;
@@ -106,12 +106,12 @@
   font-family: var(--font-family);
   cursor: pointer;
   transition: all var(--transition-fast);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.3);
   white-space: nowrap;
 }
 
 .tpl-list__create-btn:hover:not(:disabled) {
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+  box-shadow: 0 6px 20px rgba(15, 98, 254, 0.5);
   transform: translateY(-1px);
 }
 

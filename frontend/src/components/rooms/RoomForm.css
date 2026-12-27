@@ -30,7 +30,7 @@
 }
 
 .room-form__equipment-option.selected {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(15, 98, 254, 0.12);
   border-color: var(--color-primary);
 }
 

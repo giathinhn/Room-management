@@ -2,19 +2,24 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  FiMessageSquare,
   FiX,
-  FiSend,
-  FiTrash2,
-  FiUser,
+  FiArrowUp,
+  FiRotateCcw,
   FiClock,
   FiUsers,
   FiMapPin,
   FiCheck,
   FiStar,
-  FiZap,
   FiMaximize2,
   FiMinimize2,
+  FiSearch,
+  FiCalendar,
+  FiHome,
+  FiChevronRight,
+  FiCheckSquare,
+  FiBarChart2,
+  FiUser,
+  FiMessageCircle,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
@@ -22,54 +27,70 @@ import chatService from '../../services/chat.service';
 import bookingService from '../../services/booking.service';
 import './ChatWidget.css';
 
+// --- Geometric Workspace Mark (replaces generic robot emoji) -----------------
+
+const WorkspaceMark = ({ size = 16 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 20 20"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.75" stroke="currentColor" strokeWidth="1.6" />
+    <rect x="11" y="2.5" width="6.5" height="6.5" rx="1.75" stroke="currentColor" strokeWidth="1.6" />
+    <rect x="2.5" y="11" width="6.5" height="6.5" rx="1.75" stroke="currentColor" strokeWidth="1.6" />
+    <circle cx="14.25" cy="14.25" r="3" fill="currentColor" />
+  </svg>
+);
+
 // --- Tool Activity Labels ----------------------------------------------------
 
 const TOOL_LABELS_VI = {
-  search_available_rooms: 'Tra cứu phòng trống',
-  check_room_availability: 'Kiểm tra lịch phòng',
-  get_room_details: 'Xem thông tin phòng',
-  propose_booking: 'Kiểm tra & đề xuất đặt phòng',
-  list_my_bookings: 'Xem lịch họp của bạn',
-  cancel_booking: 'Hủy lịch họp',
-  check_in_booking: 'Check-in cuộc họp',
-  list_my_templates: 'Tải mẫu đặt phòng',
-  list_favorite_rooms: 'Xem phòng yêu thích',
-  list_pending_bookings: 'Xem lịch chờ duyệt',
-  approve_booking: 'Duyệt yêu cầu',
-  reject_booking: 'Từ chối yêu cầu',
-  get_room_analytics: 'Phân tích thống kê phòng',
+  search_available_rooms: 'Đã tìm phòng trống',
+  check_room_availability: 'Đã kiểm tra lịch phòng',
+  get_room_details: 'Đã xem thông tin phòng',
+  propose_booking: 'Đã kiểm tra & chuẩn bị lịch',
+  list_my_bookings: 'Đã tải lịch họp của bạn',
+  cancel_booking: 'Đã hủy lịch họp',
+  check_in_booking: 'Đã check-in',
+  list_my_templates: 'Đã tải mẫu đặt phòng',
+  list_favorite_rooms: 'Đã tải phòng yêu thích',
+  list_pending_bookings: 'Đã tải lịch chờ duyệt',
+  approve_booking: 'Đã duyệt yêu cầu',
+  reject_booking: 'Đã từ chối yêu cầu',
+  get_room_analytics: 'Đã tổng hợp thống kê',
 };
 
 const TOOL_LABELS_EN = {
   search_available_rooms: 'Searched available rooms',
   check_room_availability: 'Checked room schedule',
-  get_room_details: 'Fetched room details',
-  propose_booking: 'Validated & prepared booking',
-  list_my_bookings: 'Loaded your bookings',
+  get_room_details: 'Loaded room details',
+  propose_booking: 'Validated booking slot',
+  list_my_bookings: 'Loaded your schedule',
   cancel_booking: 'Cancelled booking',
-  check_in_booking: 'Checked in booking',
+  check_in_booking: 'Checked in',
   list_my_templates: 'Loaded templates',
-  list_favorite_rooms: 'Loaded favorite rooms',
+  list_favorite_rooms: 'Loaded favorites',
   list_pending_bookings: 'Loaded pending approvals',
-  approve_booking: 'Approved booking',
-  reject_booking: 'Rejected booking',
-  get_room_analytics: 'Analyzed room stats',
+  approve_booking: 'Approved request',
+  reject_booking: 'Rejected request',
+  get_room_analytics: 'Compiled analytics',
 };
 
 // --- Sub-components ----------------------------------------------------------
 
-const ToolActivityBadges = ({ toolsUsed }) => {
+const ToolActivityLine = ({ toolsUsed }) => {
   const { i18n } = useTranslation();
   if (!Array.isArray(toolsUsed) || toolsUsed.length === 0) return null;
   const labels = i18n.language === 'en' ? TOOL_LABELS_EN : TOOL_LABELS_VI;
+  const summary = toolsUsed.map((tool) => labels[tool] || tool).join(' · ');
+
   return (
-    <div className="chat-tools-bar">
-      {toolsUsed.map((tool) => (
-        <span key={tool} className="chat-tool-badge">
-          <FiZap size={10} />
-          {labels[tool] || tool}
-        </span>
-      ))}
+    <div className="chat-tool-trace">
+      <FiCheck size={11} />
+      <span>{summary}</span>
     </div>
   );
 };
@@ -80,55 +101,58 @@ const RoomCard = ({ room, onBook, requestedSlot }) => {
 
   return (
     <div className="chat-room-card">
-      <div className="chat-room-card__header">
-        <span className="chat-room-card__name">
+      <div className="chat-room-card__top">
+        <div className="chat-room-card__title-group">
+          <span className="chat-room-card__name">{room.name}</span>
           {room.isFavorite && <FiStar size={12} className="chat-room-card__fav" />}
-          {room.name}
-        </span>
-        <span className="chat-room-card__capacity">
-          <FiUsers size={12} /> {room.capacity} {t('rooms.capacityUnit')}
-        </span>
+          {room.autoApprove && (
+            <span className="chat-room-card__auto">
+              <span className="chat-status-dot chat-status-dot--success" />
+              {t('chat.autoApproveBadge')}
+            </span>
+          )}
+        </div>
+        <button className="chat-room-card__btn" onClick={() => onBook(room, requestedSlot)}>
+          {t('chat.bookThisRoom')}
+        </button>
       </div>
-      <div className="chat-room-card__badges">
-        {requestedSlot && (
-          <span className="chat-room-card__slot">
-            <FiClock size={11} />
-            {requestedSlot.startTime}–{requestedSlot.endTime}
-            {requestedSlot.date && (
-              <span>
-                ,{' '}
-                {new Date(`${requestedSlot.date}T00:00:00`).toLocaleDateString(locale, {
-                  day: '2-digit',
-                  month: '2-digit',
-                })}
-              </span>
-            )}
-          </span>
-        )}
-        {room.autoApprove && (
-          <span className="chat-room-card__auto">⚡ {t('chat.autoApproveBadge')}</span>
-        )}
-      </div>
-      <div className="chat-room-card__info">
+
+      <div className="chat-room-card__meta">
+        <span>
+          <FiUsers size={11} /> {room.capacity} {t('rooms.capacityUnit')}
+        </span>
+        <span className="chat-meta-sep">·</span>
         <span>
           <FiMapPin size={11} /> {room.location}
         </span>
+        {requestedSlot && (
+          <>
+            <span className="chat-meta-sep">·</span>
+            <span className="chat-room-card__slot-inline">
+              <FiClock size={11} />
+              {requestedSlot.startTime}–{requestedSlot.endTime}
+              {requestedSlot.date &&
+                `, ${new Date(`${requestedSlot.date}T00:00:00`).toLocaleDateString(locale, {
+                  day: '2-digit',
+                  month: '2-digit',
+                })}`}
+            </span>
+          </>
+        )}
       </div>
+
       {room.equipment && room.equipment.length > 0 && (
         <div className="chat-room-card__equipment">
-          {room.equipment.slice(0, 3).map((eq) => (
+          {room.equipment.slice(0, 4).map((eq) => (
             <span key={eq} className="chat-room-card__tag">
               {eq}
             </span>
           ))}
-          {room.equipment.length > 3 && (
-            <span className="chat-room-card__tag">+{room.equipment.length - 3}</span>
+          {room.equipment.length > 4 && (
+            <span className="chat-room-card__tag">+{room.equipment.length - 4}</span>
           )}
         </div>
       )}
-      <button className="chat-room-card__btn" onClick={() => onBook(room, requestedSlot)}>
-        {t('chat.bookThisRoom')}
-      </button>
     </div>
   );
 };
@@ -138,33 +162,50 @@ const BookingProposalCard = ({ proposal, onConfirm, onDecline, confirming }) => 
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
   const [title, setTitle] = useState(proposal.title || '');
 
-  const fmt = (iso) => {
-    const d = new Date(iso);
-    return d.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
-  };
+  const dateLabel = new Date(proposal.startTime).toLocaleDateString(locale, {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const timeRange = `${new Date(proposal.startTime).toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  })} – ${new Date(proposal.endTime).toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`;
 
   return (
     <div className="chat-proposal-card">
       <div className="chat-proposal-card__header">
-        <div className="chat-proposal-card__title">{t('chat.confirmBookingTitle')}</div>
+        <span className="chat-proposal-card__title">{t('chat.confirmBookingTitle')}</span>
         {proposal.autoApprove && (
-          <span className="chat-room-card__auto">⚡ {t('chat.autoApproveBadge')}</span>
+          <span className="chat-room-card__auto">
+            <span className="chat-status-dot chat-status-dot--success" />
+            {t('chat.autoApproveBadge')}
+          </span>
         )}
       </div>
-      <div className="chat-proposal-card__detail">
-        <span>🏢</span> <strong>{proposal.roomName || proposal.room?.name}</strong>
-        {proposal.location && <span className="chat-proposal-card__sub">({proposal.location})</span>}
+
+      <div className="chat-proposal-card__rows">
+        <div className="chat-proposal-card__row">
+          <FiHome size={13} className="chat-proposal-card__icon" />
+          <strong>{proposal.roomName || proposal.room?.name}</strong>
+          {proposal.location && (
+            <span className="chat-proposal-card__sub">· {proposal.location}</span>
+          )}
+        </div>
+        <div className="chat-proposal-card__row">
+          <FiCalendar size={13} className="chat-proposal-card__icon" />
+          <span>{dateLabel}</span>
+        </div>
+        <div className="chat-proposal-card__row">
+          <FiClock size={13} className="chat-proposal-card__icon" />
+          <span>{timeRange}</span>
+        </div>
       </div>
-      <div className="chat-proposal-card__detail">
-        <span>
-          <FiClock size={12} />
-        </span>
-        {fmt(proposal.startTime)} –{' '}
-        {new Date(proposal.endTime).toLocaleTimeString(locale, {
-          hour: '2-digit',
-          minute: '2-digit',
-        })}
-      </div>
+
       <div className="chat-proposal-card__field">
         <label className="chat-proposal-card__label">{t('chat.meetingTitleLabel')}</label>
         <input
@@ -176,20 +217,21 @@ const BookingProposalCard = ({ proposal, onConfirm, onDecline, confirming }) => 
           maxLength={200}
         />
       </div>
+
       <div className="chat-proposal-card__actions">
-        <button
-          className="chat-proposal-card__btn-confirm"
-          onClick={() => onConfirm({ ...proposal, title: title.trim() || proposal.title })}
-          disabled={confirming}
-        >
-          {confirming ? t('chat.bookingInProgress') : t('chat.confirmBookBtn')}
-        </button>
         <button
           className="chat-proposal-card__btn-decline"
           onClick={() => onDecline(proposal)}
           disabled={confirming}
         >
           {t('common.cancel')}
+        </button>
+        <button
+          className="chat-proposal-card__btn-confirm"
+          onClick={() => onConfirm({ ...proposal, title: title.trim() || proposal.title })}
+          disabled={confirming}
+        >
+          {confirming ? t('chat.bookingInProgress') : t('chat.confirmBookBtn')}
         </button>
       </div>
     </div>
@@ -206,7 +248,7 @@ const BookingItem = ({ booking, onCancel, onCheckIn, busyId }) => {
   };
 
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
-  const fmt = (iso) =>
+  const fmtDateTime = (iso) =>
     new Date(iso).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
 
   const now = Date.now();
@@ -216,29 +258,37 @@ const BookingItem = ({ booking, onCancel, onCheckIn, busyId }) => {
     !booking.checkedIn &&
     now >= startMs - 10 * 60 * 1000 &&
     now <= startMs + 30 * 60 * 1000;
-  const canCancel = ['pending', 'approved'].includes(booking.status) && new Date(booking.endTime).getTime() > now;
+  const canCancel =
+    ['pending', 'approved'].includes(booking.status) && new Date(booking.endTime).getTime() > now;
   const isBusy = busyId === booking.id;
 
   return (
     <div className="chat-booking-item">
-      <div className="chat-booking-item__title">{booking.title}</div>
-      <div className="chat-booking-item__meta">
-        <span>🏢 {booking.room?.name}</span>
-        <span>{statusLabel[booking.status] || booking.status}</span>
+      <div className="chat-booking-item__top">
+        <span className="chat-booking-item__title">{booking.title}</span>
+        <span className={`chat-status-pill chat-status-pill--${booking.status}`}>
+          {statusLabel[booking.status] || booking.status}
+        </span>
       </div>
-      <div className="chat-booking-item__time">
-        <FiClock size={11} /> {fmt(booking.startTime)}
-        {booking.checkedIn && <span className="chat-checkedin-tag">✓ Checked-in</span>}
+      <div className="chat-booking-item__meta">
+        <span>
+          <FiMapPin size={11} /> {booking.room?.name}
+        </span>
+        <span className="chat-meta-sep">·</span>
+        <span>
+          <FiClock size={11} /> {fmtDateTime(booking.startTime)}
+        </span>
+        {booking.checkedIn && <span className="chat-checkedin-tag">Checked-in</span>}
       </div>
       {(canCheckIn || canCancel) && (
         <div className="chat-booking-item__actions">
           {canCheckIn && (
             <button
-              className="chat-mini-btn chat-mini-btn--success"
+              className="chat-mini-btn chat-mini-btn--primary"
               onClick={() => onCheckIn(booking)}
               disabled={isBusy}
             >
-              ✓ Check-in
+              <FiCheck size={11} /> Check-in
             </button>
           )}
           {canCancel && (
@@ -265,32 +315,44 @@ const PendingApprovalCard = ({ booking, onApprove, onReject, busyId }) => {
 
   return (
     <div className="chat-booking-item chat-booking-item--pending">
-      <div className="chat-booking-item__title">{booking.title}</div>
-      <div className="chat-booking-item__meta">
-        <span>🏢 {booking.room?.name}</span>
-        <span>👤 {booking.user?.fullName}</span>
+      <div className="chat-booking-item__top">
+        <span className="chat-booking-item__title">{booking.title}</span>
+        <span className="chat-status-pill chat-status-pill--pending">
+          {t('chat.status.pending')}
+        </span>
       </div>
-      <div className="chat-booking-item__time">
-        <FiClock size={11} /> {fmt(booking.startTime)} –{' '}
-        {new Date(booking.endTime).toLocaleTimeString(locale, {
-          hour: '2-digit',
-          minute: '2-digit',
-        })}
+      <div className="chat-booking-item__meta">
+        <span>
+          <FiMapPin size={11} /> {booking.room?.name}
+        </span>
+        <span className="chat-meta-sep">·</span>
+        <span>
+          <FiUser size={11} /> {booking.user?.fullName}
+        </span>
+      </div>
+      <div className="chat-booking-item__meta">
+        <span>
+          <FiClock size={11} /> {fmt(booking.startTime)} –{' '}
+          {new Date(booking.endTime).toLocaleTimeString(locale, {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </span>
       </div>
       <div className="chat-booking-item__actions">
-        <button
-          className="chat-mini-btn chat-mini-btn--success"
-          onClick={() => onApprove(booking)}
-          disabled={isBusy}
-        >
-          {t('chat.approveBtn')}
-        </button>
         <button
           className="chat-mini-btn chat-mini-btn--danger"
           onClick={() => onReject(booking)}
           disabled={isBusy}
         >
           {t('chat.rejectBtn')}
+        </button>
+        <button
+          className="chat-mini-btn chat-mini-btn--primary"
+          onClick={() => onApprove(booking)}
+          disabled={isBusy}
+        >
+          {t('chat.approveBtn')}
         </button>
       </div>
     </div>
@@ -313,20 +375,22 @@ const NoRoomsCard = ({ requestedSlot, suggestions, onSelectSlot }) => {
 
   return (
     <div className="chat-no-rooms-card">
-      <div className="chat-no-rooms-card__icon">🔍</div>
       <div className="chat-no-rooms-card__msg">
-        {t('chat.noRoomsFoundAt')}{' '}
-        <strong>{requestedSlot?.startTime}</strong>{' '}
-        {requestedSlot?.date && (
-          <strong>
-            (
-            {new Date(`${requestedSlot.date}T00:00:00`).toLocaleDateString(locale, {
-              day: '2-digit',
-              month: '2-digit',
-            })}
-            )
-          </strong>
-        )}
+        <FiSearch size={13} />
+        <span>
+          {t('chat.noRoomsFoundAt')} <strong>{requestedSlot?.startTime}</strong>
+          {requestedSlot?.date && (
+            <>
+              {' '}
+              (
+              {new Date(`${requestedSlot.date}T00:00:00`).toLocaleDateString(locale, {
+                day: '2-digit',
+                month: '2-digit',
+              })}
+              )
+            </>
+          )}
+        </span>
       </div>
       {suggestions && suggestions.length > 0 && (
         <>
@@ -334,9 +398,10 @@ const NoRoomsCard = ({ requestedSlot, suggestions, onSelectSlot }) => {
           <div className="chat-no-rooms-card__suggestions">
             {suggestions.map((s, i) => (
               <button key={i} className="chat-slot-chip" onClick={() => onSelectSlot(s)}>
-                <FiClock size={11} /> {fmt(s)}
+                <FiClock size={12} />
+                <span>{fmt(s)}</span>
                 <span className="chat-slot-chip__count">
-                  ({s.roomCount} {t('chat.roomsUnit')})
+                  {s.roomCount} {t('chat.roomsUnit')}
                 </span>
               </button>
             ))}
@@ -347,18 +412,13 @@ const NoRoomsCard = ({ requestedSlot, suggestions, onSelectSlot }) => {
   );
 };
 
-const TypingIndicator = () => {
+const ThinkingIndicator = () => {
   const { t } = useTranslation();
   return (
-    <div className="chat-message chat-message--ai">
-      <div className="chat-avatar">🤖</div>
-      <div className="chat-bubble chat-bubble--ai">
-        <div className="chat-typing">
-          <span className="chat-typing__dot" />
-          <span className="chat-typing__dot" />
-          <span className="chat-typing__dot" />
-          <span className="chat-typing__label">{t('chat.thinking')}</span>
-        </div>
+    <div className="chat-turn chat-turn--assistant">
+      <div className="chat-thinking">
+        <span className="chat-thinking__spinner" />
+        <span>{t('chat.thinking')}</span>
       </div>
     </div>
   );
@@ -378,12 +438,12 @@ const RoomsSection = ({ rooms, requestedSlot, onBook }) => {
       ))}
       {!expanded && extra > 0 && (
         <button className="chat-show-more-btn" onClick={() => setExpanded(true)}>
-          {t('chat.showMoreRooms', { count: extra })} ▼
+          {t('chat.showMoreRooms', { count: extra })}
         </button>
       )}
       {expanded && rooms.length > LIMIT && (
         <button className="chat-show-more-btn" onClick={() => setExpanded(false)}>
-          {t('chat.collapseRooms')} ▲
+          {t('chat.collapseRooms')}
         </button>
       )}
     </div>
@@ -397,17 +457,9 @@ const ChatWidget = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const welcomeMessage = {
-    id: 'welcome',
-    role: 'assistant',
-    content: t('chat.welcome'),
-    metadata: null,
-    createdAt: new Date().toISOString(),
-  };
-
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [messages, setMessages] = useState([welcomeMessage]);
+  const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
@@ -418,17 +470,7 @@ const ChatWidget = () => {
   const inputRef = useRef(null);
 
   const isPrivileged = user?.role === 'admin' || user?.role === 'approver';
-
-  // Sync welcome message on language change
-  useEffect(() => {
-    setMessages((prev) => {
-      if (prev.length === 0) return [welcomeMessage];
-      return prev.map((msg) =>
-        msg.id === 'welcome' ? { ...msg, content: t('chat.welcome') } : msg
-      );
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18n.language]);
+  const firstName = user?.fullName?.trim().split(/\s+/).slice(-1)[0] || '';
 
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -443,17 +485,25 @@ const ChatWidget = () => {
       loadHistory();
     }
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 300);
+      setTimeout(() => inputRef.current?.focus(), 200);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, user]);
+
+  // Auto-resize composer textarea
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 112)}px`;
+  }, [input]);
 
   const loadHistory = async () => {
     try {
       const res = await chatService.getHistory(50);
       const history = res.data || [];
       if (history.length > 0) {
-        setMessages([welcomeMessage, ...history]);
+        setMessages(history);
       }
       setHistoryLoaded(true);
     } catch {
@@ -568,9 +618,8 @@ const ChatWidget = () => {
         metadata: null,
         createdAt: new Date().toISOString(),
       };
-      setMessages((prev) => {
-        if (!Array.isArray(prev)) return [successMsg];
-        return prev
+      setMessages((prev) =>
+        prev
           .map((m) => {
             if (
               m?.metadata?.proposal &&
@@ -581,8 +630,8 @@ const ChatWidget = () => {
             }
             return m;
           })
-          .concat([successMsg]);
-      });
+          .concat([successMsg])
+      );
       toast.success(t('chat.bookingSuccessToast'));
     } catch (err) {
       toast.error(
@@ -605,9 +654,8 @@ const ChatWidget = () => {
       metadata: null,
       createdAt: new Date().toISOString(),
     };
-    setMessages((prev) => {
-      if (!Array.isArray(prev)) return [declineMsg];
-      return prev
+    setMessages((prev) =>
+      prev
         .map((m) => {
           if (
             proposal &&
@@ -619,8 +667,8 @@ const ChatWidget = () => {
           }
           return m;
         })
-        .concat([declineMsg]);
-    });
+        .concat([declineMsg])
+    );
   };
 
   const handleQuickCancelBooking = async (booking) => {
@@ -734,7 +782,7 @@ const ChatWidget = () => {
     if (!window.confirm(t('chat.clearHistoryConfirm'))) return;
     try {
       await chatService.clearHistory();
-      setMessages([welcomeMessage]);
+      setMessages([]);
       setPendingProposal(null);
       setHistoryLoaded(true);
       toast.success(t('chat.clearHistorySuccess'));
@@ -751,7 +799,7 @@ const ChatWidget = () => {
   };
 
   /**
-   * Lightweight inline Markdown renderer supporting **bold**, `code`, and [label](url).
+   * Safe inline Markdown renderer supporting **bold**, `code`, and safe [label](url).
    */
   const renderInlineMarkdown = (line) => {
     const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g;
@@ -812,154 +860,178 @@ const ChatWidget = () => {
     const hasRooms = Array.isArray(meta?.rooms) && meta.rooms.length > 0;
     const hasNoRooms =
       meta?.action === 'query_rooms' && Array.isArray(meta?.rooms) && meta.rooms.length === 0;
+    const timeLabel = new Date(msg.createdAt).toLocaleTimeString(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    if (isUser) {
+      return (
+        <div key={msg.id} className="chat-turn chat-turn--user">
+          <div className="chat-user-msg">
+            {msg.content.split('\n').map((line, i, arr) => (
+              <span key={i}>
+                {line}
+                {i < arr.length - 1 && <br />}
+              </span>
+            ))}
+          </div>
+          <span className="chat-time">{timeLabel}</span>
+        </div>
+      );
+    }
 
     return (
-      <div key={msg.id} className={`chat-message chat-message--${isUser ? 'user' : 'ai'}`}>
-        {!isUser && <div className="chat-avatar">🤖</div>}
-        <div className="chat-bubble-wrapper">
-          {!isUser && <ToolActivityBadges toolsUsed={meta?.toolsUsed} />}
-
-          {msg.content && (
-            <div className={`chat-bubble chat-bubble--${isUser ? 'user' : 'ai'}`}>
-              {msg.content.split('\n').map((line, i, arr) => (
-                <span key={i}>
-                  {renderInlineMarkdown(line)}
-                  {i < arr.length - 1 && <br />}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {hasRooms && (
-            <RoomsSection
-              rooms={meta.rooms}
-              requestedSlot={meta.requestedSlot}
-              onBook={handleBookRoom}
-            />
-          )}
-
-          {hasNoRooms && (
-            <NoRoomsCard
-              requestedSlot={meta.requestedSlot}
-              suggestions={meta.suggestions}
-              onSelectSlot={handleSelectAltSlot}
-            />
-          )}
-
-          {meta?.proposal && (
-            <BookingProposalCard
-              proposal={meta.proposal}
-              onConfirm={handleConfirmProposal}
-              onDecline={handleDeclineProposal}
-              confirming={confirmingProposal}
-            />
-          )}
-
-          {Array.isArray(meta?.bookings) && meta.bookings.length > 0 && (
-            <div className="chat-booking-list">
-              {meta.bookings.map((b) => (
-                <BookingItem
-                  key={b.id}
-                  booking={b}
-                  onCancel={handleQuickCancelBooking}
-                  onCheckIn={handleQuickCheckIn}
-                  busyId={busyBookingId}
-                />
-              ))}
-            </div>
-          )}
-
-          {Array.isArray(meta?.pendingBookings) && meta.pendingBookings.length > 0 && (
-            <div className="chat-booking-list">
-              {meta.pendingBookings.map((b) => (
-                <PendingApprovalCard
-                  key={b.id}
-                  booking={b}
-                  onApprove={handleQuickApprove}
-                  onReject={handleQuickReject}
-                  busyId={busyBookingId}
-                />
-              ))}
-            </div>
-          )}
-
-          {meta?.booking && (
-            <div className="chat-booking-result">
-              <FiCheck size={14} /> Booking ID: {meta.booking.id?.slice(0, 8)}...
-            </div>
-          )}
-
-          <span className="chat-time">
-            {new Date(msg.createdAt).toLocaleTimeString(locale, {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </span>
-        </div>
-        {isUser && (
-          <div className="chat-avatar chat-avatar--user">
-            {user?.fullName?.[0]?.toUpperCase() || <FiUser />}
+      <div key={msg.id} className="chat-turn chat-turn--assistant">
+        {msg.content && (
+          <div className="chat-assistant-text">
+            {msg.content.split('\n').map((line, i, arr) => (
+              <span key={i}>
+                {renderInlineMarkdown(line)}
+                {i < arr.length - 1 && <br />}
+              </span>
+            ))}
           </div>
         )}
+
+        {hasRooms && (
+          <RoomsSection
+            rooms={meta.rooms}
+            requestedSlot={meta.requestedSlot}
+            onBook={handleBookRoom}
+          />
+        )}
+
+        {hasNoRooms && (
+          <NoRoomsCard
+            requestedSlot={meta.requestedSlot}
+            suggestions={meta.suggestions}
+            onSelectSlot={handleSelectAltSlot}
+          />
+        )}
+
+        {meta?.proposal && (
+          <BookingProposalCard
+            proposal={meta.proposal}
+            onConfirm={handleConfirmProposal}
+            onDecline={handleDeclineProposal}
+            confirming={confirmingProposal}
+          />
+        )}
+
+        {Array.isArray(meta?.bookings) && meta.bookings.length > 0 && (
+          <div className="chat-booking-list">
+            {meta.bookings.map((b) => (
+              <BookingItem
+                key={b.id}
+                booking={b}
+                onCancel={handleQuickCancelBooking}
+                onCheckIn={handleQuickCheckIn}
+                busyId={busyBookingId}
+              />
+            ))}
+          </div>
+        )}
+
+        {Array.isArray(meta?.pendingBookings) && meta.pendingBookings.length > 0 && (
+          <div className="chat-booking-list">
+            {meta.pendingBookings.map((b) => (
+              <PendingApprovalCard
+                key={b.id}
+                booking={b}
+                onApprove={handleQuickApprove}
+                onReject={handleQuickReject}
+                busyId={busyBookingId}
+              />
+            ))}
+          </div>
+        )}
+
+        {meta?.booking && (
+          <div className="chat-booking-result">
+            <FiCheck size={13} />
+            <span>#{meta.booking.id?.slice(0, 8)}</span>
+          </div>
+        )}
+
+        <div className="chat-assistant-footer">
+          <ToolActivityLine toolsUsed={meta?.toolsUsed} />
+          <span className="chat-time">{timeLabel}</span>
+        </div>
       </div>
     );
   };
 
   if (!user) return null;
 
-  const starterPrompts = [
-    t('chat.prompts.roomAvailableToday'),
-    t('chat.prompts.bookRoomTomorrow'),
-    t('chat.prompts.myBookingsToday'),
-    ...(isPrivileged ? [t('chat.prompts.pendingApprovals'), t('chat.prompts.weeklyStats')] : []),
+  const starterItems = [
+    { icon: FiSearch, text: t('chat.prompts.roomAvailableToday') },
+    { icon: FiCalendar, text: t('chat.prompts.bookRoomTomorrow') },
+    { icon: FiClock, text: t('chat.prompts.myBookingsToday') },
+    ...(isPrivileged
+      ? [
+          { icon: FiCheckSquare, text: t('chat.prompts.pendingApprovals') },
+          { icon: FiBarChart2, text: t('chat.prompts.weeklyStats') },
+        ]
+      : []),
   ];
 
   return (
     <>
-      {/* Chat Bubble */}
+      {/* Launcher Button */}
       <button
         id="ai-chat-bubble-btn"
-        className={`chat-bubble-btn ${isOpen ? 'chat-bubble-btn--active' : ''}`}
+        className={`chat-launcher ${isOpen ? 'chat-launcher--open' : ''}`}
         onClick={() => setIsOpen((v) => !v)}
-        aria-label="AI Chatbot"
-        title="RoomSync AI Agent"
+        aria-label={t('chat.headerTitle')}
+        title={t('chat.headerTitle')}
       >
-        {isOpen ? <FiX size={24} /> : <FiMessageSquare size={24} />}
-        {!isOpen && messages.length > 1 && <span className="chat-bubble-btn__pulse" />}
+        {isOpen ? (
+          <FiX size={18} />
+        ) : (
+          <>
+            <FiMessageCircle size={17} />
+            <span className="chat-launcher__label">{t('chat.launcherLabel')}</span>
+          </>
+        )}
       </button>
 
-      {/* Chat Panel */}
+      {/* Assistant Panel */}
       {isOpen && (
         <div
           className={`chat-panel ${isExpanded ? 'chat-panel--expanded' : ''}`}
           role="dialog"
-          aria-label="AI Agent"
+          aria-label={t('chat.headerTitle')}
         >
-          {/* Header */}
+          {/* Minimal Header */}
           <div className="chat-panel__header">
             <div className="chat-panel__header-info">
-              <div className="chat-panel__avatar">🤖</div>
-              <div>
-                <div className="chat-panel__title">RoomSync AI Agent</div>
-                <div className="chat-panel__subtitle">{t('chat.subtitle')}</div>
+              <div className="chat-panel__mark">
+                <WorkspaceMark size={15} />
+              </div>
+              <div className="chat-panel__heading">
+                <span className="chat-panel__title">{t('chat.headerTitle')}</span>
+                <span className="chat-panel__subtitle">{t('chat.subtitle')}</span>
               </div>
             </div>
             <div className="chat-panel__header-actions">
+              {messages.length > 0 && (
+                <button
+                  className="chat-icon-btn"
+                  onClick={handleClearHistory}
+                  title={t('chat.clearHistoryTooltip')}
+                  id="chat-clear-history-btn"
+                >
+                  <FiRotateCcw size={14} />
+                </button>
+              )}
               <button
                 className="chat-icon-btn"
                 onClick={() => setIsExpanded((v) => !v)}
                 title={isExpanded ? t('chat.collapsePanel') : t('chat.expandPanel')}
                 id="chat-expand-btn"
               >
-                {isExpanded ? <FiMinimize2 size={15} /> : <FiMaximize2 size={15} />}
-              </button>
-              <button
-                className="chat-icon-btn"
-                onClick={handleClearHistory}
-                title={t('chat.clearHistoryTooltip')}
-                id="chat-clear-history-btn"
-              >
-                <FiTrash2 size={16} />
+                {isExpanded ? <FiMinimize2 size={14} /> : <FiMaximize2 size={14} />}
               </button>
               <button
                 className="chat-icon-btn"
@@ -967,55 +1039,71 @@ const ChatWidget = () => {
                 title={t('floorMap.close')}
                 id="chat-close-btn"
               >
-                <FiX size={18} />
+                <FiX size={16} />
               </button>
             </div>
           </div>
 
-          {/* Messages */}
+          {/* Conversation Canvas */}
           <div className="chat-panel__messages" id="chat-messages-container">
-            {messages.map(renderMessage)}
-            {isLoading && <TypingIndicator />}
+            {messages.length === 0 && !isLoading ? (
+              <div className="chat-empty">
+                <div className="chat-empty__mark">
+                  <WorkspaceMark size={20} />
+                </div>
+                <h4 className="chat-empty__title">
+                  {t('chat.emptyTitle', { name: firstName || 'bạn' })}
+                </h4>
+                <p className="chat-empty__subtitle">{t('chat.emptySubtitle')}</p>
+
+                <div className="chat-starter-list">
+                  {starterItems.map(({ icon: Icon, text }) => (
+                    <button
+                      key={text}
+                      className="chat-starter-item"
+                      onClick={() => handleSend(text)}
+                    >
+                      <Icon size={14} className="chat-starter-item__icon" />
+                      <span className="chat-starter-item__text">{text}</span>
+                      <FiChevronRight size={13} className="chat-starter-item__arrow" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                {messages.map(renderMessage)}
+                {isLoading && <ThinkingIndicator />}
+              </>
+            )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick suggestions */}
-          {messages.length <= 1 && !isLoading && (
-            <div className="chat-suggestions">
-              {starterPrompts.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  className="chat-suggestion-chip"
-                  onClick={() => handleSend(suggestion)}
-                >
-                  {suggestion}
-                </button>
-              ))}
+          {/* Composer */}
+          <div className="chat-composer-wrap">
+            <div className="chat-composer">
+              <textarea
+                ref={inputRef}
+                id="chat-input"
+                className="chat-input"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={t('chat.inputPlaceholder')}
+                rows={1}
+                disabled={isLoading}
+              />
+              <button
+                id="chat-send-btn"
+                className="chat-send-btn"
+                onClick={() => handleSend()}
+                disabled={!input.trim() || isLoading}
+                aria-label={t('comments.send')}
+              >
+                <FiArrowUp size={16} />
+              </button>
             </div>
-          )}
-
-          {/* Input */}
-          <div className="chat-panel__input">
-            <textarea
-              ref={inputRef}
-              id="chat-input"
-              className="chat-input"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={t('chat.inputPlaceholder')}
-              rows={1}
-              disabled={isLoading}
-            />
-            <button
-              id="chat-send-btn"
-              className="chat-send-btn"
-              onClick={() => handleSend()}
-              disabled={!input.trim() || isLoading}
-              aria-label={t('comments.send')}
-            >
-              <FiSend size={18} />
-            </button>
+            <div className="chat-composer__hint">{t('chat.inputHint')}</div>
           </div>
         </div>
       )}

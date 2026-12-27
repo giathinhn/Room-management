@@ -54,21 +54,21 @@
   align-items: center;
   gap: 6px;
   padding: 11px 20px;
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: linear-gradient(135deg, #0f62fe, #0043ce);
   color: #fff;
   border-radius: 12px;
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.4);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .fmp__book-btn:hover {
-  background: linear-gradient(135deg, #818cf8, #6366f1);
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.55);
+  background: linear-gradient(135deg, #3b82f6, #0f62fe);
+  box-shadow: 0 6px 20px rgba(15, 98, 254, 0.55);
   transform: translateY(-1px);
 }
 
@@ -113,8 +113,8 @@
 }
 
 .fmp__refresh-dot--spinning {
-  background: #6366f1;
-  box-shadow: 0 0 8px rgba(99, 102, 241, 0.7);
+  background: #0f62fe;
+  box-shadow: 0 0 8px rgba(15, 98, 254, 0.7);
   animation: spinDot 0.8s linear infinite;
 }
 
@@ -152,8 +152,8 @@
 }
 
 .fmp__refresh-btn:hover:not(:disabled) {
-  background: rgba(99, 102, 241, 0.15);
-  border-color: rgba(99, 102, 241, 0.3);
+  background: rgba(15, 98, 254, 0.15);
+  border-color: rgba(15, 98, 254, 0.3);
 }
 
 .fmp__refresh-btn:disabled {
@@ -237,8 +237,8 @@
 .fmp__loading-spinner {
   width: 36px;
   height: 36px;
-  border: 3px solid rgba(99, 102, 241, 0.2);
-  border-top-color: #6366f1;
+  border: 3px solid rgba(15, 98, 254, 0.2);
+  border-top-color: #0f62fe;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -298,7 +298,7 @@
 }
 
 .fmp__empty-hint a {
-  color: #818cf8;
+  color: #3b82f6;
   text-decoration: none;
 }
 
@@ -339,8 +339,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(99, 102, 241, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99, 102, 241, 0.04) 1px, transparent 1px);
+    linear-gradient(rgba(15, 98, 254, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 98, 254, 0.04) 1px, transparent 1px);
   background-size: 25% 25%;
   pointer-events: none;
 }
@@ -390,7 +390,7 @@
   right: 20px;
   font-size: 80px;
   font-weight: 900;
-  color: rgba(99, 102, 241, 0.05);
+  color: rgba(15, 98, 254, 0.05);
   pointer-events: none;
   user-select: none;
   letter-spacing: -2px;
@@ -435,7 +435,7 @@
 }
 
 .fmp__edit-mode-btn:hover {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
   border-color: var(--color-primary-light);
   color: var(--color-primary-light);
 }
@@ -468,7 +468,7 @@
 
 .fmp__grid-placeholder:hover {
   border-color: var(--color-primary-light);
-  background: rgba(99, 102, 241, 0.04);
+  background: rgba(15, 98, 254, 0.04);
 }
 
 .fmp__grid-placeholder .placeholder-icon {
@@ -479,7 +479,7 @@
 }
 
 .fmp__grid-placeholder:hover .placeholder-icon {
-  color: #6366f1;
+  color: #0f62fe;
   transform: scale(1.2);
 }
 

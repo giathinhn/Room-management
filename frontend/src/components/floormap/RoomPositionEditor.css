@@ -85,8 +85,8 @@
 
 .pos-editor__input:focus,
 .pos-editor__select:focus {
-  border-color: rgba(99, 102, 241, 0.5);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+  border-color: rgba(15, 98, 254, 0.5);
+  box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.15);
 }
 
 .pos-editor__select option {
@@ -124,14 +124,14 @@
 }
 
 .pos-editor__btn--save {
-  background: linear-gradient(135deg, #6366f1, #4f46e5);
+  background: linear-gradient(135deg, #0f62fe, #0043ce);
   color: #fff;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.35);
 }
 
 .pos-editor__btn--save:hover:not(:disabled) {
-  background: linear-gradient(135deg, #818cf8, #6366f1);
-  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.5);
+  background: linear-gradient(135deg, #3b82f6, #0f62fe);
+  box-shadow: 0 6px 18px rgba(15, 98, 254, 0.5);
 }
 
 .pos-editor__btn--save:disabled {

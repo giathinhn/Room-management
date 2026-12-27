@@ -5,9 +5,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  background: var(--header-bg, rgba(15, 15, 26, 0.85));
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--header-bg);
   border-bottom: 1px solid var(--color-border);
   position: sticky;
   top: 0;
@@ -40,7 +38,7 @@
 
 .app-header__menu-btn:hover {
   color: var(--color-text-primary);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--color-input-hover-bg);
 }
 
 /* ── Icon buttons ────────────────────────────────────────────────────────── */
@@ -62,7 +60,7 @@
 
 .app-header__icon-btn:hover {
   color: var(--color-text-primary);
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--color-input-hover-bg);
 }
 
 .app-header__badge {
@@ -87,10 +85,10 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--color-primary), #8b5cf6);
+  background: var(--color-primary);
   color: #fff;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -131,18 +129,18 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 10px 5px 5px;
-  background: rgba(255, 255, 255, 0.04);
+  padding: 4px 10px 4px 4px;
+  background: var(--color-bg-card);
   border: 1px solid var(--color-border);
   border-radius: 40px;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
   color: inherit;
 }
 
 .user-dropdown__trigger:hover {
-  border-color: var(--color-primary);
-  background: rgba(99, 102, 241, 0.08);
+  border-color: var(--color-border-hover);
+  background: var(--color-bg-secondary);
 }
 
 .user-dropdown__chevron {

@@ -107,7 +107,7 @@
 .room-filter__search {
   width: 100%;
   padding: 0.6rem 2.25rem 0.6rem 2.25rem;
-  background: var(--surface, #1e1e35);
+  background: var(--surface, #1c2128);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   color: var(--text-primary, #f1f5f9);
@@ -121,7 +121,7 @@
 }
 
 .room-filter__search:focus {
-  border-color: rgba(139, 92, 246, 0.5);
+  border-color: rgba(15, 98, 254, 0.5);
 }
 
 .room-filter__search-clear {
@@ -139,7 +139,7 @@
 /* Capacity select */
 .room-filter__select {
   padding: 0.6rem 0.85rem;
-  background: var(--surface, #1e1e35);
+  background: var(--surface, #1c2128);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   color: var(--text-primary, #f1f5f9);
@@ -150,7 +150,7 @@
 }
 
 .room-filter__select:focus {
-  border-color: rgba(139, 92, 246, 0.5);
+  border-color: rgba(15, 98, 254, 0.5);
 }
 
 /* Equipment dropdown */
@@ -231,7 +231,7 @@
 
 .room-filter__equip-option.selected {
   color: var(--color-primary-light);
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(15, 98, 254, 0.12);
 }
 
 .room-filter__equip-checkbox {
@@ -246,7 +246,7 @@
   width: 36px;
   height: 36px;
   border: 3px solid rgba(255, 255, 255, 0.1);
-  border-top-color: #8b5cf6;
+  border-top-color: #2563eb;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
 }
@@ -260,7 +260,7 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.55rem 0.85rem;
-  background: var(--surface, #1e1e35);
+  background: var(--surface, #1c2128);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   cursor: pointer;
@@ -273,7 +273,7 @@
 }
 
 .room-filter__fav-toggle:hover {
-  border-color: rgba(139, 92, 246, 0.35);
+  border-color: rgba(15, 98, 254, 0.35);
   background: rgba(255, 255, 255, 0.02);
   color: var(--text-primary, #f1f5f9);
 }

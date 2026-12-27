@@ -12,9 +12,9 @@ import './UsersPage.css';
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
 const ROLE_CONFIG = {
-  admin:    { gradient: 'linear-gradient(135deg,#6366f1,#ec4899)', badgeClass: 'badge--admin' },
-  approver: { gradient: 'linear-gradient(135deg,#06b6d4,#3b82f6)', badgeClass: 'badge--approver' },
-  user:     { gradient: 'linear-gradient(135deg,#10b981,#06b6d4)', badgeClass: 'badge--user' },
+  admin:    { gradient: '#0f62fe', badgeClass: 'badge--admin' },
+  approver: { gradient: '#0284c7', badgeClass: 'badge--approver' },
+  user:     { gradient: '#0d9488', badgeClass: 'badge--user' },
 };
 
 function formatDate(iso) {

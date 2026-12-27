@@ -2,14 +2,14 @@ import { useTranslation } from 'react-i18next';
 import './RoomUsageChart.css';
 
 const GRADIENT_COLORS = [
-  'linear-gradient(90deg, #6366f1 0%, rgba(99,102,241,0.5) 100%)',
-  'linear-gradient(90deg, #7c3aed 0%, rgba(124,58,237,0.5) 100%)',
-  'linear-gradient(90deg, #8b5cf6 0%, rgba(139,92,246,0.5) 100%)',
-  'linear-gradient(90deg, #a78bfa 0%, rgba(167,139,250,0.5) 100%)',
-  'linear-gradient(90deg, #818cf8 0%, rgba(129,140,248,0.5) 100%)',
-  'linear-gradient(90deg, #93c5fd 0%, rgba(147,197,253,0.5) 100%)',
-  'linear-gradient(90deg, #60a5fa 0%, rgba(96,165,250,0.5) 100%)',
-  'linear-gradient(90deg, #38bdf8 0%, rgba(56,189,248,0.5) 100%)',
+  '#0f62fe',
+  '#2563eb',
+  '#3b82f6',
+  '#0284c7',
+  '#0d9488',
+  '#0891b2',
+  '#475569',
+  '#64748b',
 ];
 
 /**
@@ -49,7 +49,7 @@ const RoomUsageChart = ({ data = [], loading = false }) => {
             <div className="room-usage-row__info">
               <span className="room-usage-row__name" title={item.roomName}>
                 {item.roomName}
-                {item.location && <span className="room-usage-row__location">📍 {item.location}</span>}
+                {item.location && <span className="room-usage-row__location">· {item.location}</span>}
               </span>
               <span className="room-usage-row__stats">
                 <span className="room-usage-row__count">

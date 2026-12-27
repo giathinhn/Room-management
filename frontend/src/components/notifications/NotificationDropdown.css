@@ -70,7 +70,7 @@
 }
 
 .notif-dropdown__mark-all:hover {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
   color: var(--color-primary);
 }
 
@@ -161,13 +161,13 @@
 }
 
 .notification-item--unread {
-  background: rgba(99, 102, 241, 0.05);
+  background: rgba(15, 98, 254, 0.05);
   border-left: 3px solid var(--color-primary);
   padding-left: 17px;
 }
 
 .notification-item--unread:hover {
-  background: rgba(99, 102, 241, 0.1);
+  background: rgba(15, 98, 254, 0.1);
 }
 
 .notification-item__dot {

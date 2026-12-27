@@ -11,21 +11,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  background: linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(139,92,246,0.08) 100%);
-  border: 1px solid rgba(99,102,241,0.2);
-  border-radius: var(--radius-xl);
-  padding: 36px 40px;
-  overflow: hidden;
-  position: relative;
-}
-
-.dashboard-hero::before {
-  content: '';
-  position: absolute;
-  top: -40px; right: -40px;
-  width: 200px; height: 200px;
-  background: radial-gradient(circle, rgba(99,102,241,0.2) 0%, transparent 70%);
-  pointer-events: none;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 28px 32px;
+  box-shadow: var(--shadow-sm);
 }
 
 .dashboard-hero__text {
@@ -76,12 +66,7 @@
 }
 
 .dashboard-hero__glow {
-  position: absolute;
-  width: 120px; height: 120px;
-  background: radial-gradient(circle, rgba(139,92,246,0.35) 0%, transparent 70%);
-  top: 50%; left: 50%;
-  transform: translate(-50%,-50%);
-  pointer-events: none;
+  display: none;
 }
 
 /* ── Top bar (admin) ─────────────────────────────────────────────────────── */
@@ -219,8 +204,8 @@
 /* ── Granularity toggle ─────────────────────────────────────────────────── */
 .dashboard-granularity {
   display: flex;
-  gap: 4px;
-  background: rgba(255,255,255,0.04);
+  gap: 3px;
+  background: var(--color-bg-secondary);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 3px;
@@ -228,7 +213,7 @@
 }
 
 .dashboard-granularity__btn {
-  padding: 5px 14px;
+  padding: 5px 12px;
   border: none;
   border-radius: calc(var(--radius-md) - 2px);
   font-size: var(--font-size-xs);
@@ -236,19 +221,18 @@
   font-family: var(--font-family);
   cursor: pointer;
   background: transparent;
-  color: var(--color-text-muted);
-  transition: all var(--transition-fast);
+  color: var(--color-text-secondary);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
 .dashboard-granularity__btn:hover {
   color: var(--color-text-primary);
-  background: rgba(255,255,255,0.06);
 }
 
 .dashboard-granularity__btn.active {
-  background: var(--color-primary);
-  color: #fff;
-  box-shadow: 0 1px 8px rgba(99,102,241,0.4);
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 /* ── Coming soon (legacy) ───────────────────────────────────────────────── */

@@ -89,9 +89,9 @@
 }
 
 .create-page__mode-btn--active {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.3), rgba(139, 92, 246, 0.3));
+  background: linear-gradient(135deg, rgba(15, 98, 254, 0.3), rgba(15, 98, 254, 0.3));
   color: var(--color-primary-light);
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 2px 8px rgba(15, 98, 254, 0.25);
 }
 
 /* ─── Recurring Section ──────────────────────────────────────────────────────── */
@@ -147,13 +147,13 @@
 .create-page__recurring-input:focus {
   outline: none;
   border-color: var(--color-primary-light);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.15);
 }
 
 /* ─── Template Quick-Use Section ─────────────────────────────────────────────── */
 .create-page__templates {
-  background: rgba(99, 102, 241, 0.05);
-  border: 1px solid rgba(99, 102, 241, 0.15);
+  background: rgba(15, 98, 254, 0.05);
+  border: 1px solid rgba(15, 98, 254, 0.15);
   border-radius: var(--radius-lg);
   padding: var(--spacing-md);
   display: flex;
@@ -174,7 +174,7 @@
 .create-page__templates-label {
   font-size: var(--font-size-sm);
   font-weight: 700;
-  color: #a5b4fc;
+  color: #60a5fa;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   flex: 1;
@@ -201,7 +201,7 @@
   overflow-x: auto;
   padding-bottom: 4px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(99, 102, 241, 0.3) transparent;
+  scrollbar-color: rgba(15, 98, 254, 0.3) transparent;
 }
 
 .create-page__templates-scroll::-webkit-scrollbar {
@@ -209,7 +209,7 @@
 }
 
 .create-page__templates-scroll::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(15, 98, 254, 0.3);
   border-radius: 2px;
 }
 
@@ -219,7 +219,7 @@
   gap: 6px;
   padding: 8px 14px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  border: 1px solid rgba(15, 98, 254, 0.25);
   border-radius: 999px;
   color: var(--color-text-secondary);
   font-size: 0.78rem;
@@ -231,11 +231,11 @@
 }
 
 .create-page__tpl-chip:hover {
-  background: rgba(99, 102, 241, 0.2);
-  border-color: rgba(99, 102, 241, 0.5);
+  background: rgba(15, 98, 254, 0.2);
+  border-color: rgba(15, 98, 254, 0.5);
   color: var(--color-text-primary);
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.2);
 }
 
 .create-page__tpl-chip-icon {
@@ -253,7 +253,7 @@
 }
 
 .create-page__tpl-chip-time {
-  color: #a5b4fc;
+  color: #60a5fa;
   font-size: 0.72rem;
   font-weight: 600;
 }

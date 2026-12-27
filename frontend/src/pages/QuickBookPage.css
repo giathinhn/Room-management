@@ -200,10 +200,10 @@
 }
 
 .duration-btn.active {
-  background: #6366f1;
+  background: #0f62fe;
   color: #ffffff;
-  border-color: #818cf8;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  border-color: #3b82f6;
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.3);
 }
 
 .duration-btn.disabled {
@@ -229,7 +229,7 @@
 
 .checkbox-container input {
   cursor: pointer;
-  accent-color: #6366f1;
+  accent-color: #0f62fe;
   width: 16px;
   height: 16px;
 }

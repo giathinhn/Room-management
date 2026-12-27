@@ -105,29 +105,20 @@ const RegisterPage = () => {
 
   return (
     <div className="auth-page">
-      <div className="auth-bg">
-        <div className="auth-orb auth-orb--1" />
-        <div className="auth-orb auth-orb--2" />
-        <div className="auth-orb auth-orb--3" />
-      </div>
-
-      <div className="auth-card animate-fade-in-up" style={{ maxWidth: 460 }}>
+      <div className="auth-card" style={{ maxWidth: 440 }}>
         {/* Logo */}
-        <div className="auth-logo">
+        <Link to="/" className="auth-logo">
           <div className="auth-logo-icon">
-            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-              <rect width="28" height="28" rx="8" fill="url(#grad2)" />
-              <path d="M7 10h14M7 14h10M7 18h6" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
-              <defs>
-                <linearGradient id="grad2" x1="0" y1="0" x2="28" y2="28">
-                  <stop stopColor="#6366f1" />
-                  <stop offset="1" stopColor="#4f46e5" />
-                </linearGradient>
-              </defs>
+            <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+              <rect width="28" height="28" rx="7" fill="var(--color-primary)" />
+              <rect x="6.5" y="7" width="6" height="6" rx="1.5" fill="#fff" />
+              <rect x="15.5" y="7" width="6" height="6" rx="1.5" fill="#fff" fillOpacity="0.65" />
+              <rect x="6.5" y="15.5" width="6" height="6" rx="1.5" fill="#fff" fillOpacity="0.65" />
+              <rect x="15.5" y="15.5" width="6" height="6" rx="1.5" fill="#fff" />
             </svg>
           </div>
-          <span className="auth-logo-text">RoomBook</span>
-        </div>
+          <span className="auth-logo-text">RoomSync</span>
+        </Link>
 
         <h1 className="auth-title">{t('auth.registerTitle')}</h1>
         <p className="auth-subtitle">{t('auth.registerSubtitle')}</p>

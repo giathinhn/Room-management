@@ -24,7 +24,7 @@
   max-width: 560px;
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
-  background: var(--surface, #1e1e35);
+  background: var(--surface, #1c2128);
   border: 1px solid var(--color-border);
   border-radius: 16px;
   box-shadow: var(--shadow-lg);

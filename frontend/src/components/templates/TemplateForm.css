@@ -135,7 +135,7 @@
 .tpl-modal__select:focus {
   outline: none;
   border-color: var(--color-primary-light);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.15);
 }
 
 .tpl-modal__input[type='time']::-webkit-calendar-picker-indicator {
@@ -201,12 +201,12 @@
 }
 
 .tpl-modal__btn--save {
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  background: linear-gradient(135deg, #0f62fe, #2563eb);
   color: #fff;
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 16px rgba(15, 98, 254, 0.3);
 }
 
 .tpl-modal__btn--save:hover:not(:disabled) {
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+  box-shadow: 0 6px 20px rgba(15, 98, 254, 0.5);
   transform: translateY(-1px);
 }

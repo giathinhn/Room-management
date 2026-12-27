@@ -34,7 +34,7 @@
   flex-direction: column;
   gap: 1.75rem;
   padding: 2rem;
-  background: var(--surface, #1e1e35);
+  background: var(--surface, #1c2128);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 20px;
   box-shadow: 0 8px 40px rgba(0, 0, 0, 0.35);
@@ -143,8 +143,8 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.45rem 0.85rem;
-  background: rgba(99, 102, 241, 0.08);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: rgba(15, 98, 254, 0.08);
+  border: 1px solid rgba(15, 98, 254, 0.25);
   border-radius: 10px;
   font-size: 0.875rem;
   font-weight: 500;
@@ -153,7 +153,7 @@
 }
 
 .room-detail__equipment-badge:hover {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(15, 98, 254, 0.15);
 }
 
 .room-detail__equipment-icon {
@@ -201,8 +201,8 @@
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--color-primary-light);
-  background: rgba(99, 102, 241, 0.08);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: rgba(15, 98, 254, 0.08);
+  border: 1px solid rgba(15, 98, 254, 0.25);
   border-radius: 8px;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -210,8 +210,8 @@
 }
 
 .room-detail__equip-edit-btn:hover {
-  background: rgba(99, 102, 241, 0.15);
-  border-color: rgba(99, 102, 241, 0.4);
+  background: rgba(15, 98, 254, 0.15);
+  border-color: rgba(15, 98, 254, 0.4);
   color: var(--color-primary);
 }
 
@@ -258,9 +258,9 @@
 }
 
 .room-detail__equip-option.selected {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(15, 98, 254, 0.12);
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.12);
+  box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.12);
 }
 
 .room-detail__equip-checkbox {

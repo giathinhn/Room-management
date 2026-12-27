@@ -281,11 +281,11 @@
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   color: #fff;
   border: none;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 14px rgba(15, 98, 254, 0.35);
 }
 
 .quick-view__btn--primary:hover:not(:disabled) {
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.55);
+  box-shadow: 0 6px 20px rgba(15, 98, 254, 0.55);
   transform: translateY(-1px);
 }
 

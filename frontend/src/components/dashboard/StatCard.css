@@ -12,8 +12,8 @@
 
 .stat-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--stat-color, rgba(99, 102, 241, 0.4));
-  border-color: var(--stat-color, rgba(99, 102, 241, 0.4));
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--stat-color, rgba(15, 98, 254, 0.4));
+  border-color: var(--stat-color, rgba(15, 98, 254, 0.4));
 }
 
 .stat-card__header {
@@ -25,7 +25,7 @@
 .stat-card__icon {
   font-size: 26px;
   line-height: 1;
-  filter: drop-shadow(0 0 8px var(--stat-color, rgba(99, 102, 241, 0.5)));
+  filter: drop-shadow(0 0 8px var(--stat-color, rgba(15, 98, 254, 0.5)));
 }
 
 .stat-card__pct {
@@ -61,7 +61,7 @@
   right: -30px;
   width: 100px;
   height: 100px;
-  background: radial-gradient(circle, var(--stat-color, rgba(99, 102, 241, 0.3)) 0%, transparent 70%);
+  background: radial-gradient(circle, var(--stat-color, rgba(15, 98, 254, 0.3)) 0%, transparent 70%);
   pointer-events: none;
   opacity: 0.6;
   transition: opacity var(--transition-base);

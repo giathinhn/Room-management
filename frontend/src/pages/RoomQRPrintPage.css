@@ -42,12 +42,12 @@
 }
 
 .qr-print-page__toolbar .btn--primary {
-  background-color: #6366f1;
+  background-color: #0f62fe;
   color: #ffffff;
 }
 
 .qr-print-page__toolbar .btn--primary:hover {
-  background-color: #4f46e5;
+  background-color: #0043ce;
 }
 
 .qr-print-page__toolbar .btn--outline {
@@ -131,7 +131,7 @@
 .qr-print-page__instructions h2 {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #6366f1;
+  color: #0f62fe;
   margin-bottom: 0.75rem;
   letter-spacing: 0.05em;
 }
@@ -159,7 +159,7 @@
 .qr-print-page__url {
   font-family: monospace;
   font-size: 0.825rem;
-  color: #6366f1;
+  color: #0f62fe;
   word-break: break-all;
   margin-bottom: 0.5rem;
 }
@@ -229,7 +229,7 @@
   }
 
   .qr-print-page__url {
-    color: #4f46e5 !important;
+    color: #0043ce !important;
     font-size: 1rem !important;
   }
 

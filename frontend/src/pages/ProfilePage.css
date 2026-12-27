@@ -40,7 +40,7 @@
   border-radius: 50%;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--color-primary), #8b5cf6);
+  background: linear-gradient(135deg, var(--color-primary), #2563eb);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -111,12 +111,12 @@
   display: inline-block;
   font-size: var(--font-size-xs);
   font-weight: 600;
-  background: rgba(99, 102, 241, 0.1);
+  background: rgba(15, 98, 254, 0.1);
   color: var(--color-primary);
   padding: 4px 12px;
   border-radius: var(--radius-full);
   margin-bottom: var(--spacing-md);
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(15, 98, 254, 0.2);
 }
 
 .user-profile-email,
@@ -239,7 +239,7 @@
 .input-with-icon input:focus {
   border-color: var(--color-primary);
   background: var(--color-input-bg-focus);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 2px rgba(15, 98, 254, 0.15);
 }
 
 /* Locked read-only inputs */
@@ -394,8 +394,8 @@
 }
 
 .purple-glow:hover {
-  box-shadow: 0 4px 20px rgba(139, 92, 246, 0.15);
-  border-color: rgba(139, 92, 246, 0.3);
+  box-shadow: 0 4px 20px rgba(15, 98, 254, 0.15);
+  border-color: rgba(15, 98, 254, 0.3);
 }
 
 .green-glow:hover {
@@ -404,8 +404,8 @@
 }
 
 .blue-glow:hover {
-  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.15);
-  border-color: rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 20px rgba(15, 98, 254, 0.15);
+  border-color: rgba(15, 98, 254, 0.3);
 }
 
 .card-icon-bg {
@@ -419,7 +419,7 @@
   color: var(--color-primary);
 }
 
-.purple-glow .card-icon-bg { color: #8b5cf6; background: rgba(139, 92, 246, 0.1); }
+.purple-glow .card-icon-bg { color: #2563eb; background: rgba(15, 98, 254, 0.1); }
 .green-glow .card-icon-bg { color: #10b981; background: rgba(16, 185, 129, 0.1); }
 .blue-glow .card-icon-bg { color: #3b82f6; background: rgba(59, 130, 246, 0.1); }
 

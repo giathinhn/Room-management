@@ -1,5 +1,5 @@
 .smart-suggestions {
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(99, 102, 241, 0.06));
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.06), rgba(15, 98, 254, 0.06));
   border: 1px solid rgba(245, 158, 11, 0.25);
   border-radius: var(--radius-xl);
   padding: var(--spacing-lg) var(--spacing-xl);
@@ -66,8 +66,8 @@
 }
 
 .smart-suggestions__item:hover {
-  border-color: rgba(99, 102, 241, 0.3);
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.08);
+  border-color: rgba(15, 98, 254, 0.3);
+  box-shadow: 0 2px 8px rgba(15, 98, 254, 0.08);
 }
 
 .smart-suggestions__item--unavailable {
@@ -114,7 +114,7 @@
 
 .smart-suggestions__book-btn {
   padding: 7px 16px;
-  background: linear-gradient(135deg, var(--color-primary), #818cf8);
+  background: linear-gradient(135deg, var(--color-primary), #3b82f6);
   color: #fff;
   border: none;
   border-radius: var(--radius-md);
@@ -128,7 +128,7 @@
 
 .smart-suggestions__book-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 12px rgba(15, 98, 254, 0.35);
 }
 
 .smart-suggestions__unavailable-badge {

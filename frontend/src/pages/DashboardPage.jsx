@@ -1,5 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import {
+  FiCalendar,
+  FiCheckCircle,
+  FiXCircle,
+  FiClock,
+  FiInbox,
+  FiPlus,
+  FiSearch,
+  FiBookmark,
+  FiMapPin,
+} from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import bookingService from '../services/booking.service';
 import { format, subDays } from 'date-fns';
@@ -202,98 +213,98 @@ const DashboardPage = () => {
   const statCards = overview
     ? [
         {
-          icon: '📋', label: t('dashboard.stats.totalBookings'),
+          icon: <FiCalendar size={18} />, label: t('dashboard.stats.totalBookings'),
           value: overview.totalBookings.toLocaleString(),
-          color: '#6366f1',
+          color: '#0f62fe',
         },
         {
-          icon: '✅', label: t('dashboard.stats.approved'),
+          icon: <FiCheckCircle size={18} />, label: t('dashboard.stats.approved'),
           value: overview.approved.toLocaleString(),
           percentage: overview.approvalRate,
-          color: '#10b981',
+          color: '#059669',
         },
         {
-          icon: '❌', label: t('dashboard.stats.rejected'),
+          icon: <FiXCircle size={18} />, label: t('dashboard.stats.rejected'),
           value: overview.rejected.toLocaleString(),
           percentage: overview.totalBookings
             ? ((overview.rejected / overview.totalBookings) * 100).toFixed(1)
             : 0,
-          color: '#ef4444',
+          color: '#dc2626',
         },
         {
-          icon: '⏳', label: t('dashboard.stats.pending'),
+          icon: <FiClock size={18} />, label: t('dashboard.stats.pending'),
           value: overview.pending.toLocaleString(),
           percentage: overview.totalBookings
             ? ((overview.pending / overview.totalBookings) * 100).toFixed(1)
             : 0,
-          color: '#f59e0b',
+          color: '#d97706',
         },
       ]
     : [
-        { icon: '📋', label: t('dashboard.stats.totalBookings'), color: '#6366f1' },
-        { icon: '✅', label: t('dashboard.stats.approved'), color: '#10b981' },
-        { icon: '❌', label: t('dashboard.stats.rejected'), color: '#ef4444' },
-        { icon: '⏳', label: t('dashboard.stats.pending'), color: '#f59e0b' },
+        { icon: <FiCalendar size={18} />, label: t('dashboard.stats.totalBookings'), color: '#0f62fe' },
+        { icon: <FiCheckCircle size={18} />, label: t('dashboard.stats.approved'), color: '#059669' },
+        { icon: <FiXCircle size={18} />, label: t('dashboard.stats.rejected'), color: '#dc2626' },
+        { icon: <FiClock size={18} />, label: t('dashboard.stats.pending'), color: '#d97706' },
       ];
 
   const personalCards = personalStats
     ? user?.role === 'approver'
       ? [
           {
-            icon: '📥',
+            icon: <FiInbox size={18} />,
             label: t('dashboard.stats.pendingSystem'),
             value: personalStats.approverMetrics?.pendingApprovalsCount?.toLocaleString() || '0',
-            color: '#f59e0b',
+            color: '#d97706',
           },
           {
-            icon: '✅',
+            icon: <FiCheckCircle size={18} />,
             label: t('dashboard.stats.myApproved'),
             value: personalStats.approverMetrics?.myApprovedCount?.toLocaleString() || '0',
-            color: '#10b981',
+            color: '#059669',
           },
           {
-            icon: '❌',
+            icon: <FiXCircle size={18} />,
             label: t('dashboard.stats.myRejected'),
             value: personalStats.approverMetrics?.myRejectedCount?.toLocaleString() || '0',
-            color: '#ef4444',
+            color: '#dc2626',
           },
           {
-            icon: '📋',
+            icon: <FiCalendar size={18} />,
             label: t('dashboard.stats.myBookings'),
             value: personalStats.totalBookings?.toLocaleString() || '0',
-            color: '#6366f1',
+            color: '#0f62fe',
           },
         ]
       : [
           {
-            icon: '📋',
+            icon: <FiCalendar size={18} />,
             label: t('dashboard.stats.myBookings'),
             value: personalStats.totalBookings?.toLocaleString() || '0',
-            color: '#6366f1',
+            color: '#0f62fe',
           },
           {
-            icon: '✅',
+            icon: <FiCheckCircle size={18} />,
             label: t('dashboard.stats.approved'),
             value: personalStats.approved?.toLocaleString() || '0',
             percentage: personalStats.totalBookings
               ? ((personalStats.approved / personalStats.totalBookings) * 100).toFixed(1)
               : 0,
-            color: '#10b981',
+            color: '#059669',
           },
           {
-            icon: '⏳',
+            icon: <FiClock size={18} />,
             label: t('dashboard.stats.pending'),
             value: personalStats.pending?.toLocaleString() || '0',
             percentage: personalStats.totalBookings
               ? ((personalStats.pending / personalStats.totalBookings) * 100).toFixed(1)
               : 0,
-            color: '#f59e0b',
+            color: '#d97706',
           },
           {
-            icon: '⏱️',
+            icon: <FiClock size={18} />,
             label: t('dashboard.stats.totalHours'),
             value: `${personalStats.totalHours}h`,
-            color: '#3b82f6',
+            color: '#0284c7',
           },
         ]
     : [];
@@ -303,10 +314,10 @@ const DashboardPage = () => {
     return (
       <div className="dashboard-page dashboard-page--personal">
         {/* Welcome Section */}
-        <section className="dashboard-hero animate-fade-in-up">
+        <section className="dashboard-hero">
           <div className="dashboard-hero__text">
             <p className="dashboard-greeting">{greeting(t)},</p>
-            <h1 className="dashboard-username">{user?.fullName || 'Người dùng'} 👋</h1>
+            <h1 className="dashboard-username">{user?.fullName || 'Người dùng'}</h1>
             <div className="dashboard-role-badge" style={{ color: roleInfo.color, background: roleInfo.bg }}>
               {roleLabel[user?.role] || roleLabel.user}
             </div>
@@ -314,22 +325,15 @@ const DashboardPage = () => {
               {t('dashboard.welcomeMessage')}
             </p>
           </div>
-          <div className="dashboard-hero__illustration" aria-hidden="true">
-            <div className="dashboard-hero__glow" />
-            <svg width="180" height="160" viewBox="0 0 180 160" fill="none" opacity="0.85">
-              <rect x="20" y="20" width="140" height="120" rx="14" fill="rgba(99,102,241,0.15)" stroke="rgba(99,102,241,0.4)" strokeWidth="1.5" />
-              <rect x="36" y="44" width="108" height="12" rx="6" fill="rgba(99,102,241,0.4)" />
-              <rect x="36" y="66" width="80" height="8" rx="4" fill="rgba(148,163,184,0.25)" />
-              <rect x="36" y="82" width="60" height="8" rx="4" fill="rgba(148,163,184,0.2)" />
-              <rect x="36" y="98" width="90" height="8" rx="4" fill="rgba(148,163,184,0.15)" />
-              <circle cx="148" cy="36" r="18" fill="rgba(139,92,246,0.3)" stroke="rgba(139,92,246,0.6)" strokeWidth="1.5" />
-              <path d="M140 36l5 5 9-9" stroke="#c4b5fd" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+          <div className="dashboard-hero__actions">
+            <Link to="/bookings/new" className="btn btn--primary btn--md">
+              <FiPlus size={15} /> {t('sidebar.newBooking')}
+            </Link>
           </div>
         </section>
 
         {/* Stats Cards Section */}
-        <section className="dashboard-stats animate-fade-in">
+        <section className="dashboard-stats">
           {personalCards.length > 0
             ? personalCards.map((card, i) => (
                 <StatCard
@@ -340,27 +344,27 @@ const DashboardPage = () => {
                   percentage={card.percentage}
                   color={card.color}
                   loading={loadingPersonal}
-                  style={{ animationDelay: `${i * 0.07}s` }}
+                  style={{ animationDelay: `${i * 0.05}s` }}
                 />
               ))
             : [1, 2, 3, 4].map((_, i) => (
                 <StatCard
                   key={i}
-                  icon="📋"
+                  icon={<FiCalendar size={18} />}
                   label={t('common.loading')}
                   loading={true}
-                  style={{ animationDelay: `${i * 0.07}s` }}
+                  style={{ animationDelay: `${i * 0.05}s` }}
                 />
               ))}
         </section>
 
         {/* Main Content Columns */}
-        <div className="dashboard-row animate-fade-in" style={{ marginTop: '2rem' }}>
+        <div className="dashboard-row" style={{ marginTop: '1.5rem' }}>
           {/* Column 1: Upcoming Bookings */}
           <div className="dashboard-chart-card glass-card personal-upcoming">
             <div className="dashboard-chart-card__header">
               <div>
-                <h2 className="dashboard-chart-card__title">📅 {t('dashboard.upcomingBookings')}</h2>
+                <h2 className="dashboard-chart-card__title">{t('dashboard.upcomingBookings')}</h2>
                 <p className="dashboard-chart-card__sub">{t('dashboard.upcomingSubtitle')}</p>
               </div>
             </div>
@@ -396,14 +400,16 @@ const DashboardPage = () => {
                         <div className="upcoming-item__body">
                           <h4 className="upcoming-item__title">{b.title}</h4>
                           <p className="upcoming-item__meta">
-                            📍 {b.roomName} ({b.location})
+                            <FiMapPin size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+                            {b.roomName} ({b.location})
                           </p>
                           <p className="upcoming-item__time">
-                            ⏰ {startFormatted}
+                            <FiClock size={11} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+                            {startFormatted}
                           </p>
                           {b.checkedIn && (
-                            <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: '#10b981', fontWeight: 600 }}>
-                              ✅ {t('bookingDetail.checkedInAt', { time: format(new Date(b.checkInTime), 'HH:mm') })}
+                            <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--color-success)', fontWeight: 600 }}>
+                              {t('bookingDetail.checkedInAt', { time: format(new Date(b.checkInTime), 'HH:mm') })}
                             </p>
                           )}
                           {showCheckIn && (
@@ -413,7 +419,7 @@ const DashboardPage = () => {
                                 style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem' }}
                                 onClick={(e) => handleDashboardCheckIn(e, b.id)}
                               >
-                                📍 Check-in ({formatCountdown(secondsLeft)})
+                                Check-in ({formatCountdown(secondsLeft)})
                               </button>
                             </div>
                           )}
@@ -439,7 +445,7 @@ const DashboardPage = () => {
             <div className="dashboard-chart-card glass-card personal-recent-approvals">
               <div className="dashboard-chart-card__header">
                 <div>
-                  <h2 className="dashboard-chart-card__title">📥 {t('dashboard.recentRequests')}</h2>
+                  <h2 className="dashboard-chart-card__title">{t('dashboard.recentRequests')}</h2>
                   <p className="dashboard-chart-card__sub">{t('dashboard.requestsSubtitle')}</p>
                 </div>
               </div>
@@ -460,7 +466,7 @@ const DashboardPage = () => {
                           </div>
                           <p className="history-item__title">{a.title}</p>
                           <p className="history-item__meta">
-                            🚪 {a.roomName} {approvedTime && `• 📅 ${approvedTime}`}
+                            {a.roomName} {approvedTime && `· ${approvedTime}`}
                           </p>
                         </div>
                       );
@@ -478,26 +484,26 @@ const DashboardPage = () => {
             <div className="dashboard-chart-card glass-card personal-quick-actions">
               <div className="dashboard-chart-card__header">
                 <div>
-                  <h2 className="dashboard-chart-card__title">⚡ {t('dashboard.quickActions')}</h2>
+                  <h2 className="dashboard-chart-card__title">{t('dashboard.quickActions')}</h2>
                   <p className="dashboard-chart-card__sub">{t('dashboard.quickActionsSubtitle')}</p>
                 </div>
               </div>
               <div className="dashboard-chart-card__body">
                 <div className="quick-actions-grid">
                   <Link to="/bookings/new" className="quick-action-btn">
-                    <span className="quick-action-icon">➕</span>
+                    <span className="quick-action-icon"><FiPlus size={20} /></span>
                     <span className="quick-action-label">{t('sidebar.newBooking')}</span>
                   </Link>
                   <Link to="/rooms/search" className="quick-action-btn">
-                    <span className="quick-action-icon">🔍</span>
+                    <span className="quick-action-icon"><FiSearch size={20} /></span>
                     <span className="quick-action-label">{t('sidebar.search')}</span>
                   </Link>
                   <Link to="/bookings" className="quick-action-btn">
-                    <span className="quick-action-icon">📅</span>
+                    <span className="quick-action-icon"><FiCalendar size={20} /></span>
                     <span className="quick-action-label">{t('sidebar.myBookings')}</span>
                   </Link>
                   <Link to="/templates" className="quick-action-btn">
-                    <span className="quick-action-icon">🔖</span>
+                    <span className="quick-action-icon"><FiBookmark size={20} /></span>
                     <span className="quick-action-label">{t('sidebar.templates')}</span>
                   </Link>
                 </div>
@@ -515,9 +521,7 @@ const DashboardPage = () => {
       {/* ── Page header ── */}
       <div className="dashboard-topbar animate-fade-in-up">
         <div className="dashboard-topbar__left">
-          <h1 className="dashboard-topbar__title">
-            <span className="gradient-text">📊 {t('dashboard.title')}</span>
-          </h1>
+          <h1 className="dashboard-topbar__title">{t('dashboard.title')}</h1>
           <p className="dashboard-topbar__sub">{t('dashboard.subtitle')}</p>
         </div>
         <DateRangeFilter onChange={setDateRange} />
@@ -570,7 +574,7 @@ const DashboardPage = () => {
         <div className="dashboard-chart-card glass-card">
           <div className="dashboard-chart-card__header">
             <div>
-              <h2 className="dashboard-chart-card__title">📊 {t('dashboard.roomFrequency')}</h2>
+              <h2 className="dashboard-chart-card__title">{t('dashboard.roomFrequency')}</h2>
               <p className="dashboard-chart-card__sub">{t('dashboard.roomFrequencySubtitle')}</p>
             </div>
           </div>
@@ -582,7 +586,7 @@ const DashboardPage = () => {
         <div className="dashboard-chart-card glass-card">
           <div className="dashboard-chart-card__header">
             <div>
-              <h2 className="dashboard-chart-card__title">🔥 {t('dashboard.peakHours')}</h2>
+              <h2 className="dashboard-chart-card__title">{t('dashboard.peakHours')}</h2>
               <p className="dashboard-chart-card__sub">{t('dashboard.peakHoursSubtitle')}</p>
             </div>
           </div>
@@ -600,7 +604,7 @@ const DashboardPage = () => {
         <div className="dashboard-chart-card glass-card">
           <div className="dashboard-chart-card__header">
             <div>
-              <h2 className="dashboard-chart-card__title">👤 {t('dashboard.topBookers')}</h2>
+              <h2 className="dashboard-chart-card__title">{t('dashboard.topBookers')}</h2>
               <p className="dashboard-chart-card__sub">{t('dashboard.topBookersSubtitle')}</p>
             </div>
           </div>
@@ -612,7 +616,7 @@ const DashboardPage = () => {
         <div className="dashboard-chart-card glass-card">
           <div className="dashboard-chart-card__header">
             <div>
-              <h2 className="dashboard-chart-card__title">📈 {t('dashboard.bookingTrends')}</h2>
+              <h2 className="dashboard-chart-card__title">{t('dashboard.bookingTrends')}</h2>
               <p className="dashboard-chart-card__sub">{t('dashboard.trendsSubtitle')}</p>
             </div>
             {/* Granularity toggle */}

@@ -64,7 +64,7 @@
 .notifications-page__mark-all-btn:hover {
   background: rgba(124, 58, 237, 0.25);
   border-color: rgba(124, 58, 237, 0.5);
-  color: #c4b5fd;
+  color: #93c5fd;
 }
 
 /* ── Content ─────────────────────────────────────────────────────────────────── */
@@ -110,7 +110,7 @@
 
 .notifications-page__item--unread {
   background: rgba(124, 58, 237, 0.07);
-  border-left: 3px solid #7c3aed;
+  border-left: 3px solid #0353e9;
   padding-left: 21px;
 }
 
@@ -125,7 +125,7 @@
   transform: translateY(-50%);
   width: 6px;
   height: 6px;
-  background: #7c3aed;
+  background: #0353e9;
   border-radius: 50%;
 }
 

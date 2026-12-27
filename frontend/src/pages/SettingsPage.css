@@ -86,13 +86,13 @@
 }
 
 .sidebar-tab-btn.active {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(15, 98, 254, 0.15);
   color: var(--color-primary);
 }
 
 .dark .sidebar-tab-btn.active {
-  background: rgba(99, 102, 241, 0.25);
-  color: #818cf8;
+  background: rgba(15, 98, 254, 0.25);
+  color: #3b82f6;
 }
 
 .sidebar-tab-btn .btn-icon {
@@ -179,7 +179,7 @@
 .form-item input:focus,
 .form-item select:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.2);
 }
 
 .select-wrapper {
@@ -312,14 +312,14 @@ input:checked + .toggle-slider:before {
   border-radius: 0.5rem;
   border: none;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 4px 14px rgba(15, 98, 254, 0.25);
   transition: all 0.2s;
 }
 
 .save-settings-btn:hover {
   background: var(--color-primary-dark);
   transform: translateY(-1px);
-  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 6px 16px rgba(15, 98, 254, 0.35);
 }
 
 .save-settings-btn:disabled {

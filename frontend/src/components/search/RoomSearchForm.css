@@ -54,7 +54,7 @@
 
 .rsf__input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.15);
 }
 
 /* ── Equipment grid ──────────────────────────────────────────────────────── */
@@ -87,7 +87,7 @@
 }
 
 .rsf__equip-tag.selected {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(15, 98, 254, 0.15);
   border-color: var(--color-primary);
   color: var(--color-primary-light);
   font-weight: 600;

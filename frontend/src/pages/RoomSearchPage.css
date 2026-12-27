@@ -73,7 +73,7 @@
 .rsp__spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid rgba(99, 102, 241, 0.2);
+  border: 3px solid rgba(15, 98, 254, 0.2);
   border-top-color: var(--color-primary);
   border-radius: 50%;
   animation: rsp-spin 0.8s linear infinite;

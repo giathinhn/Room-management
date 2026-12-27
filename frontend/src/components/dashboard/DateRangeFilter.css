@@ -27,25 +27,25 @@
 .date-range-filter__btn:hover:not(:disabled) {
   border-color: var(--color-primary);
   color: var(--color-primary-light);
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(15, 98, 254, 0.08);
 }
 
 .date-range-filter__btn.active {
   background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 2px 12px rgba(15, 98, 254, 0.4);
 }
 
 .date-range-filter__btn--apply {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(15, 98, 254, 0.15);
   color: var(--color-primary-light);
-  border-color: rgba(99, 102, 241, 0.3);
+  border-color: rgba(15, 98, 254, 0.3);
 }
 
 .date-range-filter__btn--apply:hover:not(:disabled) {
-  background: rgba(99, 102, 241, 0.25);
-  border-color: rgba(99, 102, 241, 0.5);
+  background: rgba(15, 98, 254, 0.25);
+  border-color: rgba(15, 98, 254, 0.5);
   color: #fff;
 }
 
@@ -74,8 +74,8 @@
 }
 
 .date-range-filter__input:focus {
-  border-color: rgba(99, 102, 241, 0.6);
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+  border-color: rgba(15, 98, 254, 0.6);
+  box-shadow: 0 0 0 3px rgba(15, 98, 254, 0.12);
 }
 
 .date-range-filter__sep {

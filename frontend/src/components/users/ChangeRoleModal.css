@@ -72,8 +72,8 @@
 }
 
 .role-card--selected {
-  border-color: rgba(99, 102, 241, 0.6);
-  background: rgba(99, 102, 241, 0.08);
+  border-color: rgba(15, 98, 254, 0.6);
+  background: rgba(15, 98, 254, 0.08);
 }
 
 .role-card--selected:hover {
@@ -113,7 +113,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #6366f1;
+  background: #0f62fe;
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;

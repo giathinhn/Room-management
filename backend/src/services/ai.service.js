@@ -103,7 +103,7 @@ ${roomList || '(Chưa có phòng nào)'}
 
 📌 Phong cách trả lời:
 - Trả lời cùng ngôn ngữ với người dùng (Tiếng Việt hoặc English).
-- Ngắn gọn, rõ ràng, thân thiện (tối đa 2–3 câu khi đã có thẻ UI hiển thị phòng/lịch/đề xuất).
+- Ngắn gọn, tự nhiên, lịch sự, tránh lạm dụng emoji (tối đa 2–3 câu khi đã có thẻ UI hiển thị phòng/lịch/đề xuất).
 - Khi \`search_available_rooms\` đã trả về phòng trống: chỉ nói 1 câu tóm tắt ngắn (VD: "Mình tìm thấy **3 phòng trống** lúc 09:00–10:00 ngày 27/12:"), KHÔNG liệt kê lại toàn bộ chi tiết từng phòng vì giao diện đã hiển thị thẻ phòng.
 - Khi \`propose_booking\` thành công: mời người dùng kiểm tra và bấm xác nhận trên thẻ bên dưới, không lặp lại hết thông tin trong thẻ.
 
@@ -192,7 +192,7 @@ const aiService = {
       });
       return {
         reply:
-          '🛡️ Yêu cầu này vi phạm chính sách bảo mật của RoomSync AI nên không thể thực hiện. Mình chỉ hỗ trợ tra cứu phòng họp, đặt lịch và quản lý booking của bạn.',
+          'Yêu cầu này nằm ngoài phạm vi bảo mật của hệ thống nên không thể thực hiện. Mình chỉ hỗ trợ tra cứu phòng họp, đặt lịch và quản lý booking của bạn.',
         action: 'chat',
       };
     }
