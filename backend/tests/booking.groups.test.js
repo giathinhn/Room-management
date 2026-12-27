@@ -80,6 +80,7 @@ async function run() {
   const createdBookingIds = [];
   const createdRecurringIds = [];
   const createdGroupIds = [];
+  let createdRoomId = null;
   let createdOutsiderId = null;
 
   const origSendNew = emailService.sendNewBookingNotification;
@@ -192,18 +193,32 @@ async function run() {
     await origSendGroupInvite.call(emailService, { title: 'Test' }, {}, { name: 'G' });
 
     // ── 3. Setup users, room, group, and free slots
-    const [user1, user2, admin, room, sysSettings] = await Promise.all([
+    const [user1, user2, admin, existingRoom, sysSettings] = await Promise.all([
       prisma.user.findUnique({ where: { email: 'user1@company.com' } }),
       prisma.user.findUnique({ where: { email: 'user2@company.com' } }),
       prisma.user.findUnique({ where: { email: 'admin@company.com' } }),
-      prisma.room.findFirst({ where: { isActive: true } }),
+      prisma.room.findFirst({ where: { isActive: true, autoApprove: false } }),
       settingsService.getSystemSettings(),
     ]);
 
     assert.ok(user1, 'Seeded user1@company.com not found');
     assert.ok(user2, 'Seeded user2@company.com not found');
     assert.ok(admin, 'Seeded admin@company.com not found');
-    assert.ok(room, 'Active seeded room not found');
+
+    let room = existingRoom;
+    if (!room) {
+      room = await prisma.room.create({
+        data: {
+          name: `Task5 Test Room ${Date.now()}`,
+          capacity: 8,
+          location: 'Floor 1',
+          equipment: [],
+          isActive: true,
+          autoApprove: false,
+        },
+      });
+      createdRoomId = room.id;
+    }
 
     const outsider = await prisma.user.create({
       data: {
@@ -323,12 +338,25 @@ async function run() {
       'outsider bookingService.getById'
     );
 
-    // ── 7. Approve (if pending) and cancel notify group members
-    if (groupBooking.status === 'pending') {
-      const approved = await bookingService.approve(groupBooking.id, admin.id);
-      assert.strictEqual(approved.group?.id, group.id);
-      const approveNotif = await waitFor(
-        () =>
+    // ── 7. Non-self approve and cancel: booker (user1) and other member (user2) each get exactly 1 notification
+    assert.strictEqual(
+      groupBooking.status,
+      'pending',
+      'Expected booking on non-autoApprove room to start in pending status'
+    );
+
+    const approved = await bookingService.approve(groupBooking.id, admin.id);
+    assert.strictEqual(approved.group?.id, group.id);
+    await waitFor(
+      async () => {
+        const [u1Notif, u2Notif] = await Promise.all([
+          prisma.notification.findFirst({
+            where: {
+              userId: user1.id,
+              bookingId: groupBooking.id,
+              type: 'booking_approved',
+            },
+          }),
           prisma.notification.findFirst({
             where: {
               userId: user2.id,
@@ -336,10 +364,30 @@ async function run() {
               type: 'booking_approved',
             },
           }),
-        { label: 'group booking_approved notification for user2' }
-      );
-      assert.ok(approveNotif);
-    }
+        ]);
+        return u1Notif && u2Notif;
+      },
+      { label: 'booking_approved notifications for user1 and user2' }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const [u1ApproveCount, u2ApproveCount] = await Promise.all([
+      prisma.notification.count({
+        where: { userId: user1.id, bookingId: groupBooking.id, type: 'booking_approved' },
+      }),
+      prisma.notification.count({
+        where: { userId: user2.id, bookingId: groupBooking.id, type: 'booking_approved' },
+      }),
+    ]);
+    assert.strictEqual(
+      u1ApproveCount,
+      1,
+      `Expected creator user1 to receive exactly 1 booking_approved notification, got ${u1ApproveCount}`
+    );
+    assert.strictEqual(
+      u2ApproveCount,
+      1,
+      `Expected group member user2 to receive exactly 1 booking_approved notification, got ${u2ApproveCount}`
+    );
 
     const cancelled = await bookingService.cancel(groupBooking.id, {
       id: admin.id,
@@ -347,18 +395,47 @@ async function run() {
     });
     assert.strictEqual(cancelled.status, 'cancelled');
     assert.strictEqual(cancelled.group?.id, group.id);
-    const cancelNotif = await waitFor(
-      () =>
-        prisma.notification.findFirst({
-          where: {
-            userId: user2.id,
-            bookingId: groupBooking.id,
-            type: 'booking_cancelled',
-          },
-        }),
-      { label: 'group booking_cancelled notification for user2' }
+    await waitFor(
+      async () => {
+        const [u1Notif, u2Notif] = await Promise.all([
+          prisma.notification.findFirst({
+            where: {
+              userId: user1.id,
+              bookingId: groupBooking.id,
+              type: 'booking_cancelled',
+            },
+          }),
+          prisma.notification.findFirst({
+            where: {
+              userId: user2.id,
+              bookingId: groupBooking.id,
+              type: 'booking_cancelled',
+            },
+          }),
+        ]);
+        return u1Notif && u2Notif;
+      },
+      { label: 'booking_cancelled notifications for user1 and user2' }
     );
-    assert.ok(cancelNotif);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const [u1CancelCount, u2CancelCount] = await Promise.all([
+      prisma.notification.count({
+        where: { userId: user1.id, bookingId: groupBooking.id, type: 'booking_cancelled' },
+      }),
+      prisma.notification.count({
+        where: { userId: user2.id, bookingId: groupBooking.id, type: 'booking_cancelled' },
+      }),
+    ]);
+    assert.strictEqual(
+      u1CancelCount,
+      1,
+      `Expected creator user1 to receive exactly 1 booking_cancelled notification, got ${u1CancelCount}`
+    );
+    assert.strictEqual(
+      u2CancelCount,
+      1,
+      `Expected group member user2 to receive exactly 1 booking_cancelled notification, got ${u2CancelCount}`
+    );
 
     // ── 8. Backward compatibility: bookingService.create without groupId
     const soloBooking = await bookingService.create(user1.id, {
@@ -475,6 +552,11 @@ async function run() {
         .catch(() => {});
       await prisma.group
         .deleteMany({ where: { id: { in: createdGroupIds } } })
+        .catch(() => {});
+    }
+    if (createdRoomId) {
+      await prisma.room
+        .delete({ where: { id: createdRoomId } })
         .catch(() => {});
     }
     if (createdOutsiderId) {

@@ -960,8 +960,11 @@ const groupService = {
       detailParts.push(isApproved ? 'đã được duyệt.' : 'đã bị hủy.');
       const notifMessage = detailParts.join(' ');
 
+      // booking.service.js notifies the booking creator directly on approve/cancel.
+      const statusRecipients = recipients.filter((r) => r.userId !== booking?.userId);
+
       await Promise.allSettled(
-        recipients.map((recipient) =>
+        statusRecipients.map((recipient) =>
           notificationService
             .createNotification(recipient.userId, notifType, notifTitle, notifMessage, bookingId)
             .catch((err) => {
