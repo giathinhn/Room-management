@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import authService from '../services/auth.service';
+import { disconnectSocket } from '../services/socket.service';
 import toast from 'react-hot-toast';
 import { useTheme } from './ThemeContext';
 import i18n from '../i18n';
@@ -71,6 +72,7 @@ export const AuthProvider = ({ children }) => {
 
   // ─── Helpers ─────────────────────────────────────────────────────────────────
   const _clearTokens = () => {
+    disconnectSocket();
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
     setUser(null);

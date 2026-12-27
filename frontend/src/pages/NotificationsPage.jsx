@@ -1,7 +1,11 @@
 import { useEffect } from 'react';
-import { FiBell, FiCheckCircle, FiLoader } from 'react-icons/fi';
+import { FiBell, FiBellOff, FiCheckCircle, FiLoader, FiMapPin } from 'react-icons/fi';
 import useNotifications, { getNotificationIcon } from '../hooks/useNotifications';
-import { formatRelativeTime, translateNotification } from '../components/notifications/NotificationItem';
+import {
+  formatRelativeTime,
+  getNotificationTarget,
+  translateNotification,
+} from '../components/notifications/NotificationItem';
 import { translateRoom } from '../utils/roomTranslate';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -31,8 +35,9 @@ const NotificationsPage = () => {
     if (!notification.isRead) {
       await markAsRead(notification.id);
     }
-    if (notification.bookingId) {
-      navigate(`/bookings/${notification.bookingId}`);
+    const target = getNotificationTarget(notification);
+    if (target) {
+      navigate(target);
     }
   };
 
@@ -70,7 +75,9 @@ const NotificationsPage = () => {
       <div className="notifications-page__content">
         {notifications.length === 0 && !loading ? (
           <div className="notifications-page__empty">
-            <div className="notifications-page__empty-icon">🔕</div>
+            <div className="notifications-page__empty-icon" aria-hidden="true">
+              <FiBellOff size={44} />
+            </div>
             <h3>{t('notifications.noNotifications')}</h3>
             <p>{t('notifications.noNotificationsDesc')}</p>
           </div>
@@ -103,7 +110,8 @@ const NotificationsPage = () => {
                     <p className="notifications-page__item-message">{message}</p>
                     {room && (
                       <span className="notifications-page__item-room">
-                        📍 {room.name}
+                        <FiMapPin size={12} aria-hidden="true" />
+                        <span>{room.name}</span>
                       </span>
                     )}
                   </div>

@@ -1,18 +1,20 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { FiUsers } from 'react-icons/fi';
 import './RecurringForm.css';
 
 /**
  * RecurringForm — form section for configuring recurring booking parameters.
  *
  * @param {{
- *   values: { startDate, endDate, startTime, endTime, frequency },
+ *   values: { startDate, endDate, startTime, endTime, frequency, groupId? },
  *   onChange: (field, value) => void,
  *   onPreview: () => void,
  *   isLoading: boolean,
+ *   groups?: Array<{ id: string, name: string, memberCount?: number }>,
  * }} props
  */
-function RecurringForm({ values, onChange, onPreview, isLoading }) {
+function RecurringForm({ values, onChange, onPreview, isLoading, groups = [] }) {
   const { t } = useTranslation();
   const { startDate, endDate, startTime, endTime, frequency } = values;
 
@@ -121,6 +123,27 @@ function RecurringForm({ values, onChange, onPreview, isLoading }) {
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Optional Group Selector */}
+      <div className="recurring-form__field">
+        <label htmlFor="recurring-group" className="recurring-form__label recurring-form__label--icon">
+          <FiUsers size={14} aria-hidden="true" />
+          <span>{t('bookings.selectGroup')}</span>
+        </label>
+        <select
+          id="recurring-group"
+          className="recurring-form__select"
+          value={values.groupId || ''}
+          onChange={(e) => onChange('groupId', e.target.value)}
+        >
+          <option value="">{t('bookings.noGroup')}</option>
+          {groups.map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name} ({t('groups.memberCount', { count: group.memberCount ?? 0 })})
+            </option>
+          ))}
+        </select>
       </div>
 
       {/* Preview Button */}

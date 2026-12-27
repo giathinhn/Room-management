@@ -7,6 +7,7 @@ import SlotPreview from '../components/bookings/SlotPreview';
 import SmartSuggestions from '../components/bookings/SmartSuggestions';
 import bookingService from '../services/booking.service';
 import templateService from '../services/template.service';
+import groupService from '../services/group.service';
 import { useTranslation } from 'react-i18next';
 import './BookingCreatePage.css';
 
@@ -21,7 +22,38 @@ function BookingCreatePage() {
 
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
 
-  // Read pre-filled values from URL query params (set by RoomSearchPage or TemplatesPage)
+  // ── Groups (for optional group notification linking) ──────────────────────
+  const [groups, setGroups] = useState([]);
+  const [groupsLoaded, setGroupsLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    groupService.getGroups()
+      .then((res) => {
+        if (!active) return;
+        setGroups(Array.isArray(res?.data) ? res.data : []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setGroups([]);
+      })
+      .finally(() => {
+        if (active) setGroupsLoaded(true);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const urlGroupId = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('groupId') || '';
+  }, [location.search]);
+
+  const resolvedGroupId = useMemo(() => {
+    if (!urlGroupId || !groupsLoaded) return '';
+    return groups.some((g) => g.id === urlGroupId) ? urlGroupId : '';
+  }, [urlGroupId, groupsLoaded, groups]);
+
+  // Read pre-filled values from URL query params (set by RoomSearchPage, TemplatesPage, or GroupsPage)
   const initialValues = useMemo(() => {
     const params = new URLSearchParams(location.search);
     const startHHMM = params.get('startHHMM') || '';
@@ -32,11 +64,12 @@ function BookingCreatePage() {
       endTime:      params.get('endTime')      || '',
       title:        params.get('title')        || '',
       templateName: params.get('templateName') || '',
+      groupId:      resolvedGroupId,
       // Time-of-day HH:mm from template pre-fill (used by BookingForm if startTime empty)
       startHHMM,
       endHHMM,
     };
-  }, [location.search]);
+  }, [location.search, resolvedGroupId]);
 
   // ── Templates (for pre-fill section) ─────────────────────────────────────
   const [templates, setTemplates] = useState([]);
@@ -65,8 +98,9 @@ function BookingCreatePage() {
       const d = new Date(tpl.endTime);
       params.set('endHHMM', `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`);
     }
+    if (urlGroupId) params.set('groupId', urlGroupId);
     navigate(`/bookings/new?${params.toString()}`);
-  }, [navigate]);
+  }, [navigate, urlGroupId]);
 
   // ── Single booking state ──────────────────────────────────────────────────
   const [isLoading, setIsLoading] = useState(false);
@@ -84,17 +118,29 @@ function BookingCreatePage() {
     startTime: '',
     endTime: '',
     frequency: 'weekly',
+    groupId: '',
   });
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isConfirming, setIsConfirming] = useState(false);
   const [previewResult, setPreviewResult] = useState(null); // { okSlots, conflictSlots, totalGenerated }
+
+  useEffect(() => {
+    if (!resolvedGroupId) return;
+    setRecurringForm((prev) =>
+      prev.groupId === resolvedGroupId ? prev : { ...prev, groupId: resolvedGroupId }
+    );
+  }, [resolvedGroupId]);
 
   // ── Handlers: single booking ──────────────────────────────────────────────
   const handleSubmit = async (data) => {
     setIsLoading(true);
     setConflicts([]);
     try {
-      await bookingService.createBooking(data);
+      const payload = { ...data };
+      if (!payload.groupId) {
+        delete payload.groupId;
+      }
+      await bookingService.createBooking(payload);
       toast.success(t('bookings.createSuccessPending'));
       navigate('/bookings');
     } catch (err) {
@@ -128,7 +174,8 @@ function BookingCreatePage() {
     setIsPreviewing(true);
     setPreviewResult(null);
     try {
-      const result = await bookingService.previewRecurring(recurringForm);
+      const { groupId: _ignoredGroupId, ...previewPayload } = recurringForm;
+      const result = await bookingService.previewRecurring(previewPayload);
       setPreviewResult(result.data);
       if (result.data.totalGenerated === 0) {
         toast.error(t('bookings.noSlotsCreated'));
@@ -146,10 +193,15 @@ function BookingCreatePage() {
 
     setIsConfirming(true);
     try {
-      const result = await bookingService.createRecurring({
-        ...recurringForm,
+      const { groupId, ...restRecurring } = recurringForm;
+      const payload = {
+        ...restRecurring,
         confirmedSlots: previewResult.okSlots,
-      });
+      };
+      if (groupId) {
+        payload.groupId = groupId;
+      }
+      const result = await bookingService.createRecurring(payload);
       toast.success(t('bookings.recurringSuccess', { count: result.data.bookings.length }));
       navigate('/bookings');
     } catch (err) {
@@ -262,6 +314,7 @@ function BookingCreatePage() {
                   startTime: s.startTime,
                   endTime:   s.endTime,
                 });
+                if (urlGroupId) params.set('groupId', urlGroupId);
                 navigate(`/bookings/new?${params.toString()}`);
               }}
             />
@@ -271,6 +324,7 @@ function BookingCreatePage() {
               conflicts={conflicts}
               onClearConflicts={() => setConflicts([])}
               initialValues={initialValues}
+              groups={groups}
             />
           </>
         ) : (
@@ -313,6 +367,7 @@ function BookingCreatePage() {
               onChange={handleRecurringChange}
               onPreview={handlePreview}
               isLoading={isPreviewing}
+              groups={groups}
             />
 
             {/* Slot preview result */}

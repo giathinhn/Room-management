@@ -1,6 +1,7 @@
 import { useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { FiBellOff } from 'react-icons/fi';
 import NotificationItem from './NotificationItem';
 import './NotificationDropdown.css';
 
@@ -71,7 +72,9 @@ const NotificationDropdown = ({
       <div className="notif-dropdown__list">
         {recent.length === 0 ? (
           <div className="notif-dropdown__empty">
-            <span className="notif-dropdown__empty-icon">🔕</span>
+            <span className="notif-dropdown__empty-icon" aria-hidden="true">
+              <FiBellOff size={28} />
+            </span>
             <p>{t('notifications.noNotifications')}</p>
           </div>
         ) : (

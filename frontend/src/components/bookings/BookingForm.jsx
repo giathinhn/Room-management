@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FiUsers } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import roomService from '../../services/room.service';
 import DateTimePicker from '../common/DateTimePicker';
@@ -51,14 +52,22 @@ const extractTime = (iso) => {
  * Step 3: Enter meeting title + submit
  *
  * @param {{
- *   onSubmit: (data: { roomId, title, startTime, endTime }) => Promise<void>,
+ *   onSubmit: (data: { roomId, title, startTime, endTime, groupId? }) => Promise<void>,
  *   isLoading: boolean,
  *   conflicts: Array,
  *   onClearConflicts: () => void,
- *   initialValues?: { roomId?: string, startTime?: string, endTime?: string },
+ *   initialValues?: { roomId?: string, startTime?: string, endTime?: string, groupId?: string },
+ *   groups?: Array<{ id: string, name: string, memberCount?: number }>,
  * }} props
  */
-function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, initialValues = {} }) {
+function BookingFormInner({
+  onSubmit,
+  isLoading,
+  conflicts,
+  onClearConflicts,
+  initialValues = {},
+  groups = [],
+}) {
   const { t, i18n } = useTranslation();
   
   // ── State ─────────────────────────────────────────────────────────────────
@@ -75,6 +84,13 @@ function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, in
   );
   const [selectedRoomId, setSelectedRoomId] = useState(initialValues.roomId || '');
   const [title, setTitle] = useState(initialValues.title || '');
+  const [groupId, setGroupId] = useState(initialValues.groupId || '');
+
+  useEffect(() => {
+    if (initialValues.groupId) {
+      setGroupId(initialValues.groupId);
+    }
+  }, [initialValues.groupId]);
 
   const [availableRooms, setAvailableRooms] = useState([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
@@ -204,8 +220,12 @@ function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, in
 
   const canSearch = date && startTime && endTime && (new Date(startISO) < new Date(endISO));
 
-  // Find Room info
+  // Find Room & Group info
   const selectedRoom = translateRoom(availableRooms.find((r) => r.id === selectedRoomId), t);
+  const selectedGroup = useMemo(
+    () => groups.find((g) => g.id === groupId) || null,
+    [groups, groupId]
+  );
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const loadAvailableRooms = useCallback(async () => {
@@ -284,12 +304,16 @@ function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, in
       return;
     }
     setErrors({});
-    onSubmit({
+    const payload = {
       roomId:    selectedRoomId,
       title:     title.trim(),
       startTime: startISO,
       endTime:   endISO,
-    });
+    };
+    if (groupId) {
+      payload.groupId = groupId;
+    }
+    onSubmit(payload);
   };
 
   const locale = i18n.language === 'en' ? 'en-US' : 'vi-VN';
@@ -494,6 +518,26 @@ function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, in
             </div>
           </div>
 
+          <div className="booking-form__field">
+            <label className="booking-form__label booking-form__label--icon" htmlFor="booking-group">
+              <FiUsers size={14} aria-hidden="true" />
+              <span>{t('bookings.selectGroup')}</span>
+            </label>
+            <select
+              id="booking-group"
+              className="booking-form__select"
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+            >
+              <option value="">{t('bookings.noGroup')}</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name} ({t('groups.memberCount', { count: group.memberCount ?? 0 })})
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Summary */}
           {selectedRoom && (
             <div className="booking-form__summary">
@@ -515,6 +559,12 @@ function BookingFormInner({ onSubmit, isLoading, conflicts, onClearConflicts, in
                   {startTime} – {endTime} ({duration})
                 </strong>
               </div>
+              {selectedGroup && (
+                <div className="booking-form__summary-row">
+                  <span>{t('bookings.linkedGroup')}:</span>
+                  <strong>{selectedGroup.name}</strong>
+                </div>
+              )}
             </div>
           )}
 

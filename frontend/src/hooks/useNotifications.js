@@ -1,5 +1,15 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, createElement } from 'react';
 import toast from 'react-hot-toast';
+import {
+  FiBell,
+  FiCalendar,
+  FiCheckCircle,
+  FiClipboard,
+  FiClock,
+  FiSlash,
+  FiUsers,
+  FiXCircle,
+} from 'react-icons/fi';
 import notificationService from '../services/notification.service';
 
 /**
@@ -168,18 +178,25 @@ function useNotifications() {
 }
 
 /**
- * Returns an emoji icon for a notification type.
+ * Returns a Feather icon element for a notification type.
  * @param {string} type
  */
 function getNotificationIcon(type) {
-  const icons = {
-    booking_approved: '✅',
-    booking_rejected: '❌',
-    booking_cancelled: '🚫',
-    booking_reminder: '⏰',
-    new_booking_pending: '📋',
+  const iconMap = {
+    booking_approved: { icon: FiCheckCircle, variant: 'success' },
+    booking_rejected: { icon: FiXCircle, variant: 'error' },
+    booking_cancelled: { icon: FiSlash, variant: 'muted' },
+    booking_reminder: { icon: FiClock, variant: 'warning' },
+    new_booking_pending: { icon: FiClipboard, variant: 'info' },
+    group_meeting_created: { icon: FiCalendar, variant: 'primary' },
+    group_added: { icon: FiUsers, variant: 'primary' },
   };
-  return icons[type] || '🔔';
+  const entry = iconMap[type] || { icon: FiBell, variant: 'default' };
+  return createElement(entry.icon, {
+    size: 16,
+    className: `notif-type-icon notif-type-icon--${entry.variant}`,
+    'aria-hidden': 'true',
+  });
 }
 
 export { getNotificationIcon };

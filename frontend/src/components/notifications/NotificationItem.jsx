@@ -96,6 +96,21 @@ export function translateNotification(notification, t) {
 }
 
 /**
+ * Resolves the route to navigate to when a notification is clicked.
+ * @param {object} notification
+ * @returns {string | null}
+ */
+export function getNotificationTarget(notification) {
+  const { type, bookingId } = notification || {};
+  if (type === 'group_added') return '/groups';
+  if (type === 'group_meeting_created') {
+    return bookingId ? `/bookings/${bookingId}` : '/groups';
+  }
+  if (bookingId) return `/bookings/${bookingId}`;
+  return null;
+}
+
+/**
  * NotificationItem — single row in the notification list.
  *
  * @param {{ notification: object, onRead: function, onClick?: function }} props
@@ -103,15 +118,16 @@ export function translateNotification(notification, t) {
 const NotificationItem = ({ notification, onRead, onClick }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { id, type, isRead, createdAt, bookingId } = notification;
+  const { id, type, isRead, createdAt } = notification;
   const { title, message } = translateNotification(notification, t);
 
   const handleClick = async () => {
     if (!isRead) {
       await onRead(id);
     }
-    if (bookingId) {
-      navigate(`/bookings/${bookingId}`);
+    const target = getNotificationTarget(notification);
+    if (target) {
+      navigate(target);
     }
     if (onClick) onClick();
   };

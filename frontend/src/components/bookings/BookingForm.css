@@ -263,6 +263,38 @@
   color: var(--color-text-muted);
 }
 
+.booking-form__label--icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.booking-form__select {
+  width: 100%;
+  padding: 11px 14px;
+  background: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-family);
+  cursor: pointer;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  box-sizing: border-box;
+}
+.booking-form__select:hover {
+  border-color: var(--color-border-hover);
+}
+.booking-form__select:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+.booking-form__select option {
+  background: var(--color-bg-card);
+  color: var(--color-text-primary);
+}
+
 .booking-form__input-meta {
   display: flex;
   align-items: center;

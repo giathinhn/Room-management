@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { FiUsers, FiArrowRight } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import bookingService from '../services/booking.service';
@@ -241,6 +242,28 @@ function BookingDetailPage() {
               </span>
             </div>
           </div>
+
+          {booking.group && (
+            <div className="detail-page__info-row detail-page__group-row">
+              <span className="detail-page__info-icon detail-page__info-icon--svg" aria-hidden="true">
+                <FiUsers size={18} />
+              </span>
+              <div className="detail-page__group-content">
+                <span className="detail-page__info-label">{t('bookings.linkedGroup')}</span>
+                <div className="detail-page__group-meta">
+                  <span className="detail-page__group-badge">{booking.group.name}</span>
+                  <Link
+                    to={`/groups/${booking.group.id}`}
+                    className="detail-page__group-link"
+                    id="open-linked-group-link"
+                  >
+                    <span>{t('bookings.openGroup')}</span>
+                    <FiArrowRight size={14} aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="detail-page__info-row">
             <span className="detail-page__info-icon">📅</span>
