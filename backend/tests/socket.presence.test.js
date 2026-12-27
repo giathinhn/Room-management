@@ -1,0 +1,480 @@
+const assert = require('assert');
+const http = require('http');
+const path = require('path');
+const { EventEmitter } = require('events');
+
+const socketModulePath = path.resolve(__dirname, '../src/config/socket.js');
+const dbModulePath = path.resolve(__dirname, '../src/config/database.js');
+const jwtModulePath = path.resolve(__dirname, '../src/utils/jwt.js');
+
+/**
+ * Create a lightweight fake Socket.IO socket backed by EventEmitter.
+ */
+function createFakeSocket({ id, token, user } = {}) {
+  const socket = new EventEmitter();
+  socket.id = id;
+  socket.handshake = { auth: token !== undefined ? { token } : {} };
+  if (user) {
+    socket.user = user;
+  }
+  socket.joinedRooms = new Set();
+  socket.leftRooms = [];
+  socket.emitted = [];
+  socket.roomBroadcasts = [];
+
+  socket.join = (room) => {
+    socket.joinedRooms.add(room);
+  };
+  socket.leave = (room) => {
+    socket.joinedRooms.delete(room);
+    socket.leftRooms.push(room);
+  };
+  socket.emit = (event, payload) => {
+    socket.emitted.push({ event, payload });
+  };
+  socket.to = (room) => ({
+    emit: (event, payload) => {
+      socket.roomBroadcasts.push({ room, event, payload });
+    },
+  });
+
+  return socket;
+}
+
+/**
+ * Load socket.js fresh with stubbed database and jwt modules in require.cache.
+ */
+function loadSocketModuleWithMocks({ prismaMock, verifyTokenMock }) {
+  delete require.cache[socketModulePath];
+
+  require.cache[dbModulePath] = {
+    id: dbModulePath,
+    filename: dbModulePath,
+    loaded: true,
+    exports: prismaMock,
+  };
+
+  require.cache[jwtModulePath] = {
+    id: jwtModulePath,
+    filename: jwtModulePath,
+    loaded: true,
+    exports: {
+      verifyToken: verifyTokenMock,
+      generateAccessToken: () => 'fake-access-token',
+      generateRefreshToken: () => 'fake-refresh-token',
+    },
+  };
+
+  return require(socketModulePath);
+}
+
+/**
+ * Run all middleware registered on the Socket.IO root namespace.
+ */
+function runMiddlewares(io, socket) {
+  const fns = io.sockets._fns || io.of('/')._fns || [];
+  return new Promise((resolve) => {
+    let index = 0;
+    const next = (err) => {
+      if (err) {
+        resolve(err);
+        return;
+      }
+      const fn = fns[index++];
+      if (!fn) {
+        resolve(null);
+        return;
+      }
+      fn(socket, next);
+    };
+    next();
+  });
+}
+
+/**
+ * Trigger the Socket.IO connection listener(s) directly with a fake socket.
+ */
+function triggerConnection(io, socket) {
+  EventEmitter.prototype.emit.call(io.sockets, 'connection', socket);
+}
+
+/**
+ * Flush pending microtasks/promises triggered by async socket event handlers.
+ */
+function flushAsync() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+async function runTests() {
+  const originalDbCache = require.cache[dbModulePath];
+  const originalJwtCache = require.cache[jwtModulePath];
+
+  const state = {
+    users: new Map(),
+    memberships: new Map(),
+    findUniqueCalls: [],
+    updateCalls: [],
+  };
+
+  const prismaMock = {
+    user: {
+      findUnique: async ({ where }) => state.users.get(where.id) || null,
+    },
+    groupMember: {
+      findUnique: async (args) => {
+        state.findUniqueCalls.push(args);
+        const { groupId, userId } = args.where.groupId_userId;
+        return state.memberships.get(`${groupId}:${userId}`) || null;
+      },
+      update: async (args) => {
+        state.updateCalls.push(args);
+        return args;
+      },
+    },
+  };
+
+  const verifyTokenMock = (token) => {
+    if (token === 'valid-alice') {
+      return { id: 'userA', email: 'alice@example.com', role: 'user' };
+    }
+    if (token === 'valid-inactive') {
+      return { id: 'userInactive', email: 'inactive@example.com', role: 'user' };
+    }
+    if (token === 'valid-missing') {
+      return { id: 'userMissing', email: 'missing@example.com', role: 'user' };
+    }
+    const err = new Error('Invalid token');
+    err.statusCode = 401;
+    throw err;
+  };
+
+  let httpServer = null;
+  let io = null;
+
+  try {
+    const socketMod = loadSocketModuleWithMocks({ prismaMock, verifyTokenMock });
+    const {
+      PresenceTracker,
+      initSocket,
+      getIO,
+      emitToGroup,
+      emitToUser,
+      getOnlineUserIds,
+    } = socketMod;
+
+    // ─── 1. PresenceTracker multi-tab tests ──────────────────────────────────
+    const tracker = new PresenceTracker();
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), []);
+
+    // Add 2 sockets for userA in group1
+    assert.strictEqual(tracker.add('group1', 'userA', 'sockA1'), true);
+    assert.strictEqual(tracker.add('group1', 'userA', 'sockA2'), false);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), ['userA']);
+
+    // Add userB in group1
+    assert.strictEqual(tracker.add('group1', 'userB', 'sockB1'), true);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1').sort(), ['userA', 'userB']);
+
+    // Remove 1st socket for userA -> stays online
+    assert.strictEqual(tracker.remove('group1', 'userA', 'sockA1'), false);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1').sort(), ['userA', 'userB']);
+
+    // Remove 2nd socket for userA -> goes offline
+    assert.strictEqual(tracker.remove('group1', 'userA', 'sockA2'), true);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), ['userB']);
+
+    // Removing unknown entries is safe and returns false
+    assert.strictEqual(tracker.remove('group1', 'userA', 'sockA2'), false);
+    assert.strictEqual(tracker.remove('missing-group', 'userX', 'sockX'), false);
+
+    // Removing last user cleans up the group map
+    assert.strictEqual(tracker.remove('group1', 'userB', 'sockB1'), true);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), []);
+    assert.strictEqual(tracker.groups.size, 0);
+
+    // Multi-group disconnect handling via removeSocket
+    tracker.add('group1', 'userA', 'tab1');
+    tracker.add('group1', 'userA', 'tab2');
+    tracker.add('group2', 'userA', 'tab1');
+    tracker.add('group2', 'userB', 'tabB');
+
+    // Closing tab2 removes userA only from tab2; still online in group1 via tab1
+    const affectedAfterTab2 = tracker.removeSocket('tab2', 'userA');
+    assert.deepStrictEqual(affectedAfterTab2, []);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), ['userA']);
+
+    // Closing tab1 removes userA from both group1 and group2
+    const affectedAfterTab1 = tracker.removeSocket('tab1', 'userA');
+    assert.deepStrictEqual(affectedAfterTab1.sort(), ['group1', 'group2']);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group1'), []);
+    assert.deepStrictEqual(tracker.getOnlineUserIds('group2'), ['userB']);
+
+    // Closing tabB without explicit userId still removes userB and cleans up
+    const affectedAfterTabB = tracker.removeSocket('tabB');
+    assert.deepStrictEqual(affectedAfterTabB, ['group2']);
+    assert.strictEqual(tracker.groups.size, 0);
+
+    // ─── 2. Auth middleware tests ────────────────────────────────────────────
+    assert.strictEqual(getIO(), null);
+
+    // Safe no-op emits before initSocket
+    emitToGroup('group1', 'group:test', { ok: true });
+    emitToUser('userA', 'user:test', { ok: true });
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+
+    state.users.set('userA', {
+      id: 'userA',
+      fullName: 'Alice Nguyen',
+      email: 'alice@example.com',
+      role: 'user',
+      avatar: '/uploads/avatars/a.png',
+      isActive: true,
+    });
+    state.users.set('userInactive', {
+      id: 'userInactive',
+      fullName: 'Inactive User',
+      email: 'inactive@example.com',
+      role: 'user',
+      avatar: null,
+      isActive: false,
+    });
+    state.memberships.set('group1:userA', {
+      id: 'gm1',
+      groupId: 'group1',
+      userId: 'userA',
+      role: 'member',
+    });
+
+    httpServer = http.createServer();
+    io = initSocket(httpServer);
+    assert.strictEqual(getIO(), io);
+
+    const emittedToRooms = [];
+    const originalTo = io.to.bind(io);
+    io.to = (room) => {
+      const target = originalTo(room);
+      return {
+        emit: (event, payload) => {
+          emittedToRooms.push({ room, event, payload });
+          return target.emit(event, payload);
+        },
+      };
+    };
+
+    // Missing token
+    const missingTokenErr = await runMiddlewares(io, createFakeSocket({ id: 's-no-tok' }));
+    assert.ok(missingTokenErr instanceof Error);
+
+    // Non-string token
+    const badTypeErr = await runMiddlewares(io, createFakeSocket({ id: 's-bad-tok', token: 123 }));
+    assert.ok(badTypeErr instanceof Error);
+
+    // Invalid JWT
+    const invalidErr = await runMiddlewares(
+      io,
+      createFakeSocket({ id: 's-inv-tok', token: 'bad-token' })
+    );
+    assert.ok(invalidErr instanceof Error);
+
+    // User not found
+    const missingUserErr = await runMiddlewares(
+      io,
+      createFakeSocket({ id: 's-missing', token: 'valid-missing' })
+    );
+    assert.ok(missingUserErr instanceof Error);
+
+    // Inactive user
+    const inactiveErr = await runMiddlewares(
+      io,
+      createFakeSocket({ id: 's-inactive', token: 'valid-inactive' })
+    );
+    assert.ok(inactiveErr instanceof Error);
+
+    // Active user succeeds and attaches expected fields
+    const aliceTab1 = createFakeSocket({ id: 'alice-tab1', token: 'valid-alice' });
+    const okErr = await runMiddlewares(io, aliceTab1);
+    assert.strictEqual(okErr, null);
+    assert.deepStrictEqual(aliceTab1.user, {
+      id: 'userA',
+      fullName: 'Alice Nguyen',
+      email: 'alice@example.com',
+      role: 'user',
+      avatar: '/uploads/avatars/a.png',
+    });
+
+    // ─── 3. Event authorization & multi-tab handler tests ───────────────────
+    triggerConnection(io, aliceTab1);
+    assert.ok(aliceTab1.joinedRooms.has('user:userA'));
+
+    // Helper emitToGroup / emitToUser forward to rooms
+    emitToGroup('group1', 'group:message', { id: 'm1' });
+    emitToUser('userA', 'group:members_updated', { groupId: 'group1' });
+    assert.deepStrictEqual(emittedToRooms.slice(-2), [
+      { room: 'group:group1', event: 'group:message', payload: { id: 'm1' } },
+      { room: 'user:userA', event: 'group:members_updated', payload: { groupId: 'group1' } },
+    ]);
+
+    // Invalid groupId rejected on group:join (with ack and without ack)
+    let joinAck = null;
+    aliceTab1.emit = (event, payload) => aliceTab1.emitted.push({ event, payload });
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:join', { groupId: '   ' }, (res) => {
+      joinAck = res;
+    });
+    await flushAsync();
+    assert.strictEqual(joinAck.ok, false);
+    assert.strictEqual(aliceTab1.joinedRooms.has('group:   '), false);
+
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:join', { groupId: 42 });
+    await flushAsync();
+    assert.ok(aliceTab1.emitted.some((e) => e.event === 'group:error'));
+
+    // Non-member rejected on group:join (with ack)
+    aliceTab1.emitted = [];
+    let nonMemberAck = null;
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:join', { groupId: 'group-secret' }, (res) => {
+      nonMemberAck = res;
+    });
+    await flushAsync();
+    assert.strictEqual(nonMemberAck.ok, false);
+    assert.strictEqual(aliceTab1.joinedRooms.has('group:group-secret'), false);
+    assert.deepStrictEqual(getOnlineUserIds('group-secret'), []);
+
+    // Non-member rejected on group:join (without ack -> emits group:error)
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:join', { groupId: 'group-secret' });
+    await flushAsync();
+    assert.ok(aliceTab1.emitted.some((e) => e.event === 'group:error'));
+
+    // Non-member rejected on group:typing
+    aliceTab1.emitted = [];
+    aliceTab1.roomBroadcasts = [];
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:typing', {
+      groupId: 'group-secret',
+      userId: 'spoofed-user',
+      isTyping: true,
+    });
+    await flushAsync();
+    assert.ok(aliceTab1.emitted.some((e) => e.event === 'group:error'));
+    assert.strictEqual(aliceTab1.roomBroadcasts.length, 0);
+
+    // Non-member rejected on group:mark_read
+    aliceTab1.emitted = [];
+    const updatesBefore = state.updateCalls.length;
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:mark_read', { groupId: 'group-secret' });
+    await flushAsync();
+    assert.ok(aliceTab1.emitted.some((e) => e.event === 'group:error'));
+    assert.strictEqual(state.updateCalls.length, updatesBefore);
+
+    // Valid member joins group1 (tab 1)
+    emittedToRooms.length = 0;
+    let memberJoinAck1 = null;
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:join', { groupId: 'group1' }, (res) => {
+      memberJoinAck1 = res;
+    });
+    await flushAsync();
+    assert.deepStrictEqual(memberJoinAck1, { ok: true, onlineUserIds: ['userA'] });
+    assert.ok(aliceTab1.joinedRooms.has('group:group1'));
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+    assert.deepStrictEqual(emittedToRooms, [
+      { room: 'group:group1', event: 'group:presence', payload: { groupId: 'group1', onlineUserIds: ['userA'] } },
+    ]);
+
+    // Valid member joins group1 (tab 2)
+    const aliceTab2 = createFakeSocket({ id: 'alice-tab2', token: 'valid-alice' });
+    assert.strictEqual(await runMiddlewares(io, aliceTab2), null);
+    triggerConnection(io, aliceTab2);
+    emittedToRooms.length = 0;
+    let memberJoinAck2 = null;
+    EventEmitter.prototype.emit.call(aliceTab2, 'group:join', { groupId: 'group1' }, (res) => {
+      memberJoinAck2 = res;
+    });
+    await flushAsync();
+    assert.deepStrictEqual(memberJoinAck2, { ok: true, onlineUserIds: ['userA'] });
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+
+    // Valid member typing ignores spoofed userId/fullName
+    aliceTab1.roomBroadcasts = [];
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:typing', {
+      groupId: 'group1',
+      userId: 'spoofed-user',
+      fullName: 'Mallory',
+      isTyping: true,
+    });
+    await flushAsync();
+    assert.deepStrictEqual(aliceTab1.roomBroadcasts, [
+      {
+        room: 'group:group1',
+        event: 'group:typing',
+        payload: {
+          groupId: 'group1',
+          userId: 'userA',
+          fullName: 'Alice Nguyen',
+          isTyping: true,
+        },
+      },
+    ]);
+
+    // Valid member mark_read updates DB for socket.user.id
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:mark_read', { groupId: 'group1' });
+    await flushAsync();
+    assert.strictEqual(state.updateCalls.length, updatesBefore + 1);
+    assert.deepStrictEqual(state.updateCalls[updatesBefore].where, {
+      groupId_userId: { groupId: 'group1', userId: 'userA' },
+    });
+    assert.ok(state.updateCalls[updatesBefore].data.lastReadAt instanceof Date);
+
+    // Invalid groupId on group:leave returns ok: false
+    let badLeaveAck = null;
+    EventEmitter.prototype.emit.call(aliceTab1, 'group:leave', { groupId: '' }, (res) => {
+      badLeaveAck = res;
+    });
+    await flushAsync();
+    assert.strictEqual(badLeaveAck.ok, false);
+
+    // Disconnecting tab 1 keeps userA online (tab 2 still connected)
+    emittedToRooms.length = 0;
+    EventEmitter.prototype.emit.call(aliceTab1, 'disconnect');
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+    assert.strictEqual(emittedToRooms.length, 0);
+
+    // Leaving group1 on tab 2 removes userA and emits updated presence
+    let leaveAck = null;
+    EventEmitter.prototype.emit.call(aliceTab2, 'group:leave', { groupId: 'group1' }, (res) => {
+      leaveAck = res;
+    });
+    await flushAsync();
+    assert.deepStrictEqual(leaveAck, { ok: true });
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.deepStrictEqual(emittedToRooms, [
+      { room: 'group:group1', event: 'group:presence', payload: { groupId: 'group1', onlineUserIds: [] } },
+    ]);
+
+    // Also test disconnect removing last tab emits group:presence
+    EventEmitter.prototype.emit.call(aliceTab2, 'group:join', { groupId: 'group1' });
+    await flushAsync();
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+    emittedToRooms.length = 0;
+    EventEmitter.prototype.emit.call(aliceTab2, 'disconnect');
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.deepStrictEqual(emittedToRooms, [
+      { room: 'group:group1', event: 'group:presence', payload: { groupId: 'group1', onlineUserIds: [] } },
+    ]);
+
+    console.log('PASS: socket.presence.test.js');
+  } finally {
+    if (io) {
+      await new Promise((resolve) => io.close(resolve));
+    }
+    if (httpServer && httpServer.listening) {
+      await new Promise((resolve) => httpServer.close(resolve));
+    }
+    if (originalDbCache) require.cache[dbModulePath] = originalDbCache;
+    else delete require.cache[dbModulePath];
+    if (originalJwtCache) require.cache[jwtModulePath] = originalJwtCache;
+    else delete require.cache[jwtModulePath];
+  }
+}
+
+runTests().catch((err) => {
+  console.error('FAIL:', err);
+  process.exit(1);
+});

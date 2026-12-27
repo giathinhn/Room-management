@@ -1,15 +1,22 @@
 // Load env config first (validates required vars)
+const http = require('http');
 const env = require('./config/env');
 const app = require('./app');
 const prisma = require('./config/database');
+const { initSocket } = require('./config/socket');
 
 const PORT = env.PORT;
+const httpServer = http.createServer(app);
+const io = initSocket(httpServer);
 
 /**
  * Graceful shutdown handler
  */
 async function gracefulShutdown(signal) {
   console.log(`\n[Server] Received ${signal}. Shutting down gracefully...`);
+  if (httpServer.listening) {
+    await new Promise((resolve) => io.close(() => resolve()));
+  }
   await prisma.$disconnect();
   process.exit(0);
 }
@@ -34,7 +41,7 @@ async function start() {
     await prisma.$connect();
     console.log('[Database] Connected successfully.');
 
-    app.listen(PORT, () => {
+    httpServer.listen(PORT, () => {
       console.log(`[Server] Running on http://localhost:${PORT}`);
       console.log(`[Server] Environment: ${env.NODE_ENV}`);
       console.log(`[Server] Health check: http://localhost:${PORT}/api/health`);
