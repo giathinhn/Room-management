@@ -1,10 +1,12 @@
 const bookingRepository = require('../repositories/booking.repository');
 const roomRepository = require('../repositories/room.repository');
+const groupRepository = require('../repositories/group.repository');
 const ApiError = require('../utils/ApiError');
 const userRepository = require('../repositories/user.repository');
 const emailService = require('./email.service');
 const notificationService = require('./notification.service');
 const settingsService = require('./settings.service');
+const groupService = require('./group.service');
 const logger = require('../utils/logger');
 const prisma = require('../config/database');
 const sseManager = require('../utils/sseManager');
@@ -21,10 +23,11 @@ const bookingService = {
    * Validates business rules, checks for conflicts, then persists.
    *
    * @param {string} userId
-   * @param {{ roomId, title, startTime, endTime }} data
+   * @param {{ roomId, title, startTime, endTime, groupId? }} data
    */
   async create(userId, data) {
-    const { roomId, title, startTime: startTimeStr, endTime: endTimeStr } = data;
+    const { roomId, title, startTime: startTimeStr, endTime: endTimeStr, groupId } = data;
+    const normalizedGroupId = groupId || null;
 
     const startTime = new Date(startTimeStr);
     const endTime = new Date(endTimeStr);
@@ -85,6 +88,24 @@ const bookingService = {
       throw ApiError.badRequest('ROOM_INACTIVE');
     }
 
+    // 7b. If groupId provided, verify group exists and caller is member (or admin)
+    if (normalizedGroupId) {
+      const group = await prisma.group.findUnique({
+        where: { id: normalizedGroupId },
+        select: { id: true },
+      });
+      if (!group) {
+        throw ApiError.notFound('GROUP_NOT_FOUND');
+      }
+      const membership = await groupRepository.findMembership(normalizedGroupId, userId);
+      if (!membership) {
+        const user = await userRepository.findById(userId);
+        if (user?.role !== 'admin') {
+          throw ApiError.forbidden('FORBIDDEN');
+        }
+      }
+    }
+
     // 8. Check for overlapping bookings (CRITICAL)
     const conflicts = await bookingRepository.findOverlapping(roomId, startTime, endTime);
     if (conflicts.length > 0) {
@@ -101,6 +122,7 @@ const bookingService = {
       title,
       startTime,
       endTime,
+      groupId: normalizedGroupId,
       status: isAutoApprove ? 'approved' : 'pending',
       approvedAt: isAutoApprove ? new Date() : null,
     });
@@ -164,6 +186,14 @@ const bookingService = {
       });
     }
 
+    if (booking.groupId) {
+      groupService
+        .notifyGroupBookingEvent(booking.groupId, userId, booking, 'created')
+        .catch((err) =>
+          logger.error('[BookingService] Failed to notify group on create:', err.message)
+        );
+    }
+
     sseManager.broadcast({ event: 'bookings_changed', data: { bookingId: booking.id, action: 'create' } });
 
     return booking;
@@ -208,7 +238,11 @@ const bookingService = {
 
     const { role, id: userId } = requestingUser;
     const isOwner = booking.userId === userId;
-    const canView = isOwner || role === 'approver' || role === 'admin';
+    const isGroupMember =
+      !isOwner && role !== 'approver' && role !== 'admin' && booking.groupId
+        ? Boolean(await groupRepository.findMembership(booking.groupId, userId))
+        : false;
+    const canView = isOwner || role === 'approver' || role === 'admin' || isGroupMember;
 
     if (!canView) {
       throw ApiError.forbidden('FORBIDDEN');
@@ -260,6 +294,14 @@ const bookingService = {
         logger.error('[BookingService] Failed to send in-app approval notification:', err.message);
       }
     });
+
+    if (updatedBooking.groupId) {
+      groupService
+        .notifyGroupBookingEvent(updatedBooking.groupId, approverId, updatedBooking, 'approved')
+        .catch((err) =>
+          logger.error('[BookingService] Failed to notify group on approve:', err.message)
+        );
+    }
 
     sseManager.broadcast({ event: 'bookings_changed', data: { bookingId: updatedBooking.id, action: 'approve' } });
 
@@ -377,6 +419,14 @@ const bookingService = {
         logger.error('[BookingService] Failed to send in-app cancellation notification:', err.message);
       }
     });
+
+    if (updatedBooking.groupId) {
+      groupService
+        .notifyGroupBookingEvent(updatedBooking.groupId, userId, updatedBooking, 'cancelled')
+        .catch((err) =>
+          logger.error('[BookingService] Failed to notify group on cancel:', err.message)
+        );
+    }
 
     sseManager.broadcast({ event: 'bookings_changed', data: { bookingId: updatedBooking.id, action: 'cancel' } });
 

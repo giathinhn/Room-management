@@ -2,11 +2,17 @@ const { z } = require('zod');
 
 const BOOKING_STATUSES = ['pending', 'approved', 'rejected', 'cancelled'];
 
+const optionalGroupIdSchema = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z.string().uuid({ message: 'groupId must be a valid UUID' }).nullable().optional()
+);
+
 /**
  * Schema for creating a new booking.
  * - roomId: UUID
  * - title: 1–200 characters
  * - startTime / endTime: ISO datetime strings
+ * - groupId: optional UUID (nullable, empty string normalized to undefined)
  */
 const createBookingSchema = z.object({
   roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
@@ -16,6 +22,7 @@ const createBookingSchema = z.object({
     .max(200, { message: 'Title must not exceed 200 characters' }),
   startTime: z.string().refine((val) => !isNaN(Date.parse(val)), { message: 'startTime must be a valid datetime string' }),
   endTime: z.string().refine((val) => !isNaN(Date.parse(val)), { message: 'endTime must be a valid datetime string' }),
+  groupId: optionalGroupIdSchema,
 });
 
 /**
@@ -35,6 +42,10 @@ const rejectBookingSchema = z.object({
 const queryBookingSchema = z.object({
   roomId: z.string().uuid().optional(),
   userId: z.string().uuid().optional(),
+  groupId: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().uuid().optional()
+  ),
   status: z
     .enum(BOOKING_STATUSES, {
       errorMap: () => ({

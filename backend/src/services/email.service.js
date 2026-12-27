@@ -210,6 +210,33 @@ const emailService = {
 
     logger.info(`[Email] New booking notification sent to ${approvers.length} approver(s).`);
   },
+  /**
+   * Notify a group member when a meeting linked to their group is created.
+   * @param {object} booking — the created booking (with room + user)
+   * @param {{ email?: string, fullName?: string }} recipientUser
+   * @param {{ id?: string, name?: string }} group
+   */
+  async sendGroupMeetingInvitation(booking, recipientUser, group) {
+    if (!recipientUser?.email) {
+      logger.warn('[Email] Missing recipient email for group meeting invitation.');
+      return;
+    }
+
+    if (!this._isConfigured()) {
+      logger.warn('[Email] SMTP not configured. Skipping group meeting invitation to:', recipientUser.email);
+      return;
+    }
+
+    const groupSuffix = group?.name ? ` "${group.name}"` : '';
+    const subject = `📅 Lời mời họp nhóm${groupSuffix}: "${booking?.title || 'Cuộc họp'}"`;
+    const html = emailTemplates.groupMeetingInvitation(booking, recipientUser, group);
+
+    await this._send({
+      to: recipientUser.email,
+      subject,
+      html,
+    });
+  },
 };
 
 module.exports = emailService;

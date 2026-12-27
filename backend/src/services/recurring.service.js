@@ -1,6 +1,11 @@
 const bookingRepository = require('../repositories/booking.repository');
 const recurringRepository = require('../repositories/recurring.repository');
 const roomRepository = require('../repositories/room.repository');
+const groupRepository = require('../repositories/group.repository');
+const userRepository = require('../repositories/user.repository');
+const groupService = require('./group.service');
+const ApiError = require('../utils/ApiError');
+const logger = require('../utils/logger');
 const { generateSlots } = require('../utils/recurring');
 const prisma = require('../config/database');
 const sseManager = require('../utils/sseManager');
@@ -100,11 +105,12 @@ const recurringService = {
    * Two-step flow Step 2.
    *
    * @param {string} userId
-   * @param {{ roomId, title, startDate, endDate, startTime, endTime, frequency, confirmedSlots? }} data
+   * @param {{ roomId, title, startDate, endDate, startTime, endTime, frequency, confirmedSlots?, groupId? }} data
    * @returns {{ recurring: RecurringBooking, bookings: Booking[] }}
    */
   async create(userId, data) {
-    const { roomId, title, startDate, endDate, startTime, endTime, frequency, confirmedSlots } = data;
+    const { roomId, title, startDate, endDate, startTime, endTime, frequency, confirmedSlots, groupId } = data;
+    const normalizedGroupId = groupId || null;
 
     const room = await roomRepository.findById(roomId);
     if (!room) {
@@ -112,6 +118,24 @@ const recurringService = {
       err.statusCode = 404;
       throw err;
     }
+
+    if (normalizedGroupId) {
+      const group = await prisma.group.findUnique({
+        where: { id: normalizedGroupId },
+        select: { id: true },
+      });
+      if (!group) {
+        throw ApiError.notFound('GROUP_NOT_FOUND');
+      }
+      const membership = await groupRepository.findMembership(normalizedGroupId, userId);
+      if (!membership) {
+        const user = await userRepository.findById(userId);
+        if (user?.role !== 'admin') {
+          throw ApiError.forbidden('FORBIDDEN');
+        }
+      }
+    }
+
     const isAutoApprove = room.autoApprove === true;
 
     // Generate or use confirmed slots
@@ -159,6 +183,7 @@ const recurringService = {
         data: {
           userId,
           roomId,
+          groupId: normalizedGroupId,
           frequency,
           startDate: new Date(`${startDate}T00:00:00Z`),
           endDate: new Date(`${endDate}T00:00:00Z`),
@@ -171,6 +196,7 @@ const recurringService = {
       const bookingData = slotsToBook.map((slot) => ({
         userId,
         roomId,
+        groupId: normalizedGroupId,
         title,
         startTime: slot.startTime,
         endTime: slot.endTime,
@@ -188,11 +214,20 @@ const recurringService = {
         include: {
           room: { select: { id: true, name: true, location: true, capacity: true } },
           user: { select: { id: true, fullName: true, email: true } },
+          group: { select: { id: true, name: true } },
         },
       });
 
       return { recurring, bookings };
     });
+
+    if (normalizedGroupId && result.bookings.length > 0) {
+      groupService
+        .notifyGroupBookingEvent(normalizedGroupId, userId, result.bookings[0], 'created')
+        .catch((err) =>
+          logger.error('[RecurringService] Failed to notify group on create:', err.message)
+        );
+    }
 
     return result;
   },

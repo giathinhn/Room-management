@@ -370,6 +370,70 @@ function bookingCheckInWarning(booking) {
   });
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Email sent to group members when a meeting linked to their group is created.
+ * @param {object} booking — includes room, user, title, startTime, endTime
+ * @param {object} recipientUser — target member
+ * @param {object} group — linked meeting group
+ */
+function groupMeetingInvitation(booking, recipientUser, group) {
+  const recipientName = escapeHtml(recipientUser?.fullName || 'bạn');
+  const organizerName = escapeHtml(booking?.user?.fullName || 'Một thành viên');
+  const groupName = escapeHtml(group?.name || 'nhóm của bạn');
+  const safeTitle = escapeHtml(booking?.title || 'Cuộc họp');
+  const safeRoom = escapeHtml(booking?.room?.name || '—');
+  const dateLabel = booking?.startTime ? formatDate(booking.startTime) : '—';
+  const timeLabel =
+    booking?.startTime && booking?.endTime
+      ? `${formatTime(booking.startTime)} – ${formatTime(booking.endTime)}`
+      : booking?.startTime
+        ? formatTime(booking.startTime)
+        : '—';
+
+  const body = `
+    <h2 style="margin:0 0 8px;color:#0f62fe;font-size:20px;font-weight:700;">
+      Cuộc họp mới trong nhóm ${groupName}
+    </h2>
+    <p style="margin:0 0 4px;color:#475569;font-size:14px;">
+      Xin chào <strong>${recipientName}</strong>,
+    </p>
+    <p style="margin:0 0 20px;color:#475569;font-size:14px;">
+      <strong>${organizerName}</strong> vừa tạo một cuộc họp mới gắn với nhóm <strong>${groupName}</strong>. Chi tiết:
+    </p>
+
+    <table style="width:100%;border-collapse:collapse;background:#f8fafc;border-radius:10px;overflow:hidden;margin-top:20px;">
+      ${row('👥 Nhóm', groupName)}
+      ${row('📍 Phòng', safeRoom)}
+      ${row('🗓️ Ngày', dateLabel)}
+      ${row('⏰ Thời gian', timeLabel)}
+      ${row('📋 Tiêu đề', safeTitle)}
+      ${row('👤 Người đặt', organizerName)}
+    </table>
+
+    <div style="margin-top:24px;padding:16px;background:#eff6ff;border-radius:10px;border-left:4px solid #0f62fe;">
+      <p style="margin:0;color:#1e40af;font-size:13px;line-height:1.6;">
+        💡 Đăng nhập vào RoomSync để xem chi tiết lịch họp và trao đổi cùng nhóm trước giờ họp.
+      </p>
+    </div>
+  `;
+
+  return layout({
+    headerColor: 'linear-gradient(135deg, #0f62fe 0%, #0353e9 100%)',
+    icon: '📅',
+    title: `Lời mời họp nhóm: ${safeTitle}`,
+    bodyHtml: body,
+  });
+}
+
 // ─── Exports ───────────────────────────────────────────────────────────────────
 
 module.exports = {
@@ -380,4 +444,5 @@ module.exports = {
   bookingCheckInReminder,
   bookingCheckInWarning,
   newBookingForApprover,
+  groupMeetingInvitation,
 };

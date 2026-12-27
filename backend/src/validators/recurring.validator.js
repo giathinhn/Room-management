@@ -1,5 +1,10 @@
 const { z } = require('zod');
 
+const optionalGroupIdSchema = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z.string().uuid({ message: 'groupId must be a valid UUID' }).nullable().optional()
+);
+
 /**
  * Validator for recurring booking creation / preview.
  *
@@ -11,10 +16,13 @@ const { z } = require('zod');
  *   startTime  - 'HH:mm' (07:00–22:00 range enforced in service)
  *   endTime    - 'HH:mm', must be after startTime
  *   frequency  - 'daily' | 'weekly' | 'monthly'
+ *   groupId    - optional UUID of linked meeting group
  */
 const createRecurringSchema = z
   .object({
     roomId: z.string().uuid({ message: 'roomId must be a valid UUID' }),
+
+    groupId: optionalGroupIdSchema,
 
     title: z
       .string()

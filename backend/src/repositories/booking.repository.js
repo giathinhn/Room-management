@@ -6,14 +6,15 @@ const prisma = require('../config/database');
 const bookingRepository = {
   /**
    * Get all bookings with filters and pagination.
-   * Includes: room, user (booker), approver info.
-   * @param {{ roomId?, userId?, status?, startDate?, endDate?, page?, limit? }} filters
+   * Includes: room, user (booker), approver, recurring, group info.
+   * @param {{ roomId?, userId?, groupId?, status?, startDate?, endDate?, page?, limit? }} filters
    */
-  async findAll({ roomId, userId, status, startDate, endDate, page = 1, limit = 10 } = {}) {
+  async findAll({ roomId, userId, groupId, status, startDate, endDate, page = 1, limit = 10 } = {}) {
     const where = {};
 
     if (roomId) where.roomId = roomId;
     if (userId) where.userId = userId;
+    if (groupId) where.groupId = groupId;
     if (status) where.status = status;
 
     if (startDate || endDate) {
@@ -47,6 +48,9 @@ const bookingRepository = {
           },
           recurring: {
             select: { id: true, frequency: true },
+          },
+          group: {
+            select: { id: true, name: true },
           },
         },
       }),
@@ -84,13 +88,16 @@ const bookingRepository = {
         recurring: {
           select: { id: true, frequency: true },
         },
+        group: {
+          select: { id: true, name: true },
+        },
       },
     });
   },
 
   /**
    * Create a new booking.
-   * @param {{ userId, roomId, title, startTime, endTime }} data
+   * @param {{ userId, roomId, title, startTime, endTime, groupId? }} data
    */
   async create(data) {
     return prisma.booking.create({
@@ -101,6 +108,9 @@ const bookingRepository = {
         },
         user: {
           select: { id: true, fullName: true, email: true },
+        },
+        group: {
+          select: { id: true, name: true },
         },
       },
     });
@@ -126,6 +136,9 @@ const bookingRepository = {
         approver: {
           select: { id: true, fullName: true, email: true },
         },
+        group: {
+          select: { id: true, name: true },
+        },
       },
     });
   },
@@ -148,6 +161,9 @@ const bookingRepository = {
         },
         approver: {
           select: { id: true, fullName: true, email: true },
+        },
+        group: {
+          select: { id: true, name: true },
         },
       },
     });
