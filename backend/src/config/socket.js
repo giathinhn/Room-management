@@ -220,6 +220,14 @@ function initSocket(httpServer) {
     // Automatically subscribe user to their personal notification room
     socket.join(`user:${socket.user.id}`);
 
+    // Per-group operation sequence to prevent async join vs. sync leave races
+    const groupOpSeq = new Map();
+    const nextGroupOpSeq = (groupId) => {
+      const nextSeq = (groupOpSeq.get(groupId) || 0) + 1;
+      groupOpSeq.set(groupId, nextSeq);
+      return nextSeq;
+    };
+
     socket.on('group:join', async (payload, cb) => {
       const rawGroupId = payload?.groupId;
       if (!isValidGroupId(rawGroupId)) {
@@ -228,14 +236,18 @@ function initSocket(httpServer) {
       }
 
       const groupId = rawGroupId.trim();
+      const joinSeq = nextGroupOpSeq(groupId);
       try {
         const isMember = await verifyMembership(groupId, socket.user.id);
-        if (!isMember) {
-          rejectEvent(socket, cb, 'Not a member of this group', 'FORBIDDEN');
+        if (socket.disconnected || groupOpSeq.get(groupId) !== joinSeq) {
+          if (typeof cb === 'function') {
+            cb({ ok: false, error: 'Join superseded' });
+          }
           return;
         }
 
-        if (socket.disconnected) {
+        if (!isMember) {
+          rejectEvent(socket, cb, 'Not a member of this group', 'FORBIDDEN');
           return;
         }
 
@@ -253,7 +265,11 @@ function initSocket(httpServer) {
         }
       } catch (err) {
         logger.error('[Socket] group:join error:', err.message);
-        rejectEvent(socket, cb, 'Failed to join group', 'INTERNAL_ERROR');
+        if (!socket.disconnected && groupOpSeq.get(groupId) === joinSeq) {
+          rejectEvent(socket, cb, 'Failed to join group', 'INTERNAL_ERROR');
+        } else if (typeof cb === 'function') {
+          cb({ ok: false, error: 'Join superseded' });
+        }
       }
     });
 
@@ -265,6 +281,7 @@ function initSocket(httpServer) {
       }
 
       const groupId = rawGroupId.trim();
+      nextGroupOpSeq(groupId);
       socket.leave(`group:${groupId}`);
 
       const wentOffline = presenceTracker.remove(groupId, socket.user.id, socket.id);
@@ -336,6 +353,7 @@ function initSocket(httpServer) {
     });
 
     socket.on('disconnect', () => {
+      groupOpSeq.clear();
       const affectedGroupIds = presenceTracker.removeSocket(socket.id, socket.user.id);
       for (const groupId of affectedGroupIds) {
         broadcastPresence(groupId);

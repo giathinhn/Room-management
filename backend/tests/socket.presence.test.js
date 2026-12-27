@@ -114,6 +114,7 @@ async function runTests() {
     memberships: new Map(),
     findUniqueCalls: [],
     updateCalls: [],
+    findUniqueOverride: null,
   };
 
   const prismaMock = {
@@ -123,6 +124,9 @@ async function runTests() {
     groupMember: {
       findUnique: async (args) => {
         state.findUniqueCalls.push(args);
+        if (typeof state.findUniqueOverride === 'function') {
+          return state.findUniqueOverride(args);
+        }
         const { groupId, userId } = args.where.groupId_userId;
         return state.memberships.get(`${groupId}:${userId}`) || null;
       },
@@ -458,6 +462,95 @@ async function runTests() {
     assert.deepStrictEqual(emittedToRooms, [
       { room: 'group:group1', event: 'group:presence', payload: { groupId: 'group1', onlineUserIds: [] } },
     ]);
+
+    // ─── 4. Async group:join vs. sync group:leave race tests ─────────────────
+    const createDeferred = () => {
+      let resolve;
+      const promise = new Promise((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    };
+
+    const raceSocket = createFakeSocket({ id: 'alice-race', token: 'valid-alice' });
+    assert.strictEqual(await runMiddlewares(io, raceSocket), null);
+    triggerConnection(io, raceSocket);
+
+    // Case A: group:leave arrives while group:join is awaiting verifyMembership
+    const deferredJoinA = createDeferred();
+    state.findUniqueOverride = () => deferredJoinA.promise;
+    emittedToRooms.length = 0;
+    raceSocket.emitted = [];
+
+    let raceJoinAckA = null;
+    let raceLeaveAckA = null;
+    EventEmitter.prototype.emit.call(raceSocket, 'group:join', { groupId: 'group1' }, (res) => {
+      raceJoinAckA = res;
+    });
+    EventEmitter.prototype.emit.call(raceSocket, 'group:leave', { groupId: 'group1' }, (res) => {
+      raceLeaveAckA = res;
+    });
+    assert.deepStrictEqual(raceLeaveAckA, { ok: true });
+
+    deferredJoinA.resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+
+    assert.deepStrictEqual(raceJoinAckA, { ok: false, error: 'Join superseded' });
+    assert.strictEqual(raceSocket.joinedRooms.has('group:group1'), false);
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
+    assert.strictEqual(emittedToRooms.length, 0);
+    assert.strictEqual(raceSocket.emitted.length, 0);
+
+    // Case B: join #1 -> leave -> join #2 where join #1 resolves after join #2
+    const pendingJoins = [createDeferred(), createDeferred()];
+    let pendingIndex = 0;
+    state.findUniqueOverride = () => pendingJoins[pendingIndex++].promise;
+    emittedToRooms.length = 0;
+    raceSocket.emitted = [];
+
+    let join1Ack = null;
+    let join2Ack = null;
+    EventEmitter.prototype.emit.call(raceSocket, 'group:join', { groupId: 'group1' }, (res) => {
+      join1Ack = res;
+    });
+    EventEmitter.prototype.emit.call(raceSocket, 'group:leave', { groupId: 'group1' });
+    EventEmitter.prototype.emit.call(raceSocket, 'group:join', { groupId: 'group1' }, (res) => {
+      join2Ack = res;
+    });
+
+    pendingJoins[1].resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+    assert.deepStrictEqual(join2Ack, { ok: true, onlineUserIds: ['userA'] });
+    assert.ok(raceSocket.joinedRooms.has('group:group1'));
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+    assert.strictEqual(emittedToRooms.length, 1);
+
+    pendingJoins[0].resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+    assert.deepStrictEqual(join1Ack, { ok: false, error: 'Join superseded' });
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+    assert.strictEqual(emittedToRooms.length, 1);
+    assert.strictEqual(raceSocket.emitted.length, 0);
+
+    // Case C: leaving group2 does not cancel an in-flight join to group1
+    EventEmitter.prototype.emit.call(raceSocket, 'group:leave', { groupId: 'group1' });
+    emittedToRooms.length = 0;
+    const deferredGroup1 = createDeferred();
+    state.findUniqueOverride = () => deferredGroup1.promise;
+    let unaffectedAck = null;
+    EventEmitter.prototype.emit.call(raceSocket, 'group:join', { groupId: 'group1' }, (res) => {
+      unaffectedAck = res;
+    });
+    EventEmitter.prototype.emit.call(raceSocket, 'group:leave', { groupId: 'group2' });
+    deferredGroup1.resolve(state.memberships.get('group1:userA'));
+    await flushAsync();
+    assert.deepStrictEqual(unaffectedAck, { ok: true, onlineUserIds: ['userA'] });
+    assert.ok(raceSocket.joinedRooms.has('group:group1'));
+    assert.deepStrictEqual(getOnlineUserIds('group1'), ['userA']);
+
+    state.findUniqueOverride = null;
+    EventEmitter.prototype.emit.call(raceSocket, 'disconnect');
+    assert.deepStrictEqual(getOnlineUserIds('group1'), []);
 
     console.log('PASS: socket.presence.test.js');
   } finally {

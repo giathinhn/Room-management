@@ -6,16 +6,34 @@ const prisma = require('./config/database');
 const { initSocket } = require('./config/socket');
 
 const PORT = env.PORT;
+const SHUTDOWN_TIMEOUT_MS = 5000;
 const httpServer = http.createServer(app);
 const io = initSocket(httpServer);
+let isShuttingDown = false;
 
 /**
  * Graceful shutdown handler
  */
 async function gracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
   console.log(`\n[Server] Received ${signal}. Shutting down gracefully...`);
   if (httpServer.listening) {
-    await new Promise((resolve) => io.close(() => resolve()));
+    const closePromise = new Promise((resolve) => io.close(() => resolve()));
+    httpServer.closeIdleConnections?.();
+
+    let timeoutId;
+    const timeoutPromise = new Promise((resolve) => {
+      timeoutId = setTimeout(() => {
+        httpServer.closeAllConnections?.();
+        resolve();
+      }, SHUTDOWN_TIMEOUT_MS);
+      timeoutId.unref?.();
+    });
+
+    await Promise.race([closePromise, timeoutPromise]);
+    clearTimeout(timeoutId);
   }
   await prisma.$disconnect();
   process.exit(0);
